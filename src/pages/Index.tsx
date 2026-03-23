@@ -1,16 +1,66 @@
-// Update this page (the content is just a fallback if you fail to update the page)
+import React from 'react';
+import { useNavigate } from 'react-router-dom';
+import {
+  Gamepad2, Puzzle, Wrench, BookOpen, Settings, Zap, Grid3X3,
+} from 'lucide-react';
 
-// IMPORTANT: Fully REPLACE this with your own code
-const PlaceholderIndex = () => {
-  // PLACEHOLDER: Replace this entire return statement with the user's app.
-  // The inline background color is intentionally not part of the design system.
+const menuItems = [
+  { icon: Zap, label: 'Quick Random Puzzle', path: '/play', accent: 'primary' },
+  { icon: Grid3X3, label: 'Build Official Board', path: '/board-builder', accent: 'secondary' },
+  { icon: Wrench, label: 'Custom Board Editor', path: '/tile-editor', accent: 'secondary' },
+  { icon: Puzzle, label: 'Solver Lab', path: '/solver', accent: 'secondary' },
+  { icon: BookOpen, label: 'Tile Library', path: '/library', accent: 'secondary' },
+  { icon: Settings, label: 'Settings', path: '/settings', accent: 'muted' },
+];
+
+const Index: React.FC = () => {
+  const navigate = useNavigate();
+
   return (
-    <div className="flex min-h-screen items-center justify-center" style={{ backgroundColor: '#fcfbf8' }}>
-      <img data-lovable-blank-page-placeholder="REMOVE_THIS" src="/placeholder.svg" alt="Your app will live here!" />
+    <div className="min-h-screen bg-background flex flex-col items-center justify-center px-4 py-8 safe-area-inset">
+      {/* Logo / Title */}
+      <div className="text-center mb-10">
+        <div className="flex items-center justify-center mb-4">
+          <div className="w-16 h-16 rounded-2xl bg-primary/20 flex items-center justify-center game-glow">
+            <Gamepad2 className="w-9 h-9 text-primary" />
+          </div>
+        </div>
+        <h1 className="text-3xl font-extrabold tracking-tight text-foreground">
+          Ricochet Robots
+        </h1>
+        <p className="text-sm text-muted-foreground mt-2">
+          Slide · Ricochet · Solve
+        </p>
+      </div>
+
+      {/* Menu */}
+      <div className="w-full max-w-sm space-y-3">
+        {menuItems.map((item) => {
+          const isPrimary = item.accent === 'primary';
+          return (
+            <button
+              key={item.path}
+              onClick={() => navigate(item.path)}
+              className={`w-full flex items-center gap-4 px-5 py-4 rounded-2xl
+                transition-all duration-150 active:scale-[0.97]
+                ${isPrimary
+                  ? 'bg-primary text-primary-foreground shadow-lg game-glow'
+                  : 'bg-card text-card-foreground border border-border hover:bg-secondary'
+                }`}
+            >
+              <item.icon className={`w-6 h-6 ${isPrimary ? 'text-primary-foreground' : 'text-muted-foreground'}`} />
+              <span className="text-base font-semibold">{item.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Footer */}
+      <p className="mt-10 text-xs text-muted-foreground/50">
+        Offline PWA · Exact Solver · Open Board Format
+      </p>
     </div>
   );
 };
-
-const Index = PlaceholderIndex;
 
 export default Index;

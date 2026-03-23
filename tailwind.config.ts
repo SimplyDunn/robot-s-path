@@ -7,7 +7,7 @@ export default {
   theme: {
     container: {
       center: true,
-      padding: "2rem",
+      padding: "1rem",
       screens: {
         "2xl": "1400px",
       },
@@ -57,6 +57,27 @@ export default {
           border: "hsl(var(--sidebar-border))",
           ring: "hsl(var(--sidebar-ring))",
         },
+        robot: {
+          red: "hsl(var(--robot-red))",
+          blue: "hsl(var(--robot-blue))",
+          green: "hsl(var(--robot-green))",
+          yellow: "hsl(var(--robot-yellow))",
+          black: "hsl(var(--robot-black))",
+        },
+        board: {
+          bg: "hsl(var(--board-bg))",
+          grid: "hsl(var(--grid-line))",
+          wall: "hsl(var(--wall-color))",
+          center: "hsl(var(--center-block))",
+        },
+        success: {
+          DEFAULT: "hsl(var(--success))",
+          foreground: "hsl(var(--success-foreground))",
+        },
+        warning: {
+          DEFAULT: "hsl(var(--warning))",
+          foreground: "hsl(var(--warning-foreground))",
+        },
       },
       borderRadius: {
         lg: "var(--radius)",
@@ -65,25 +86,32 @@ export default {
       },
       keyframes: {
         "accordion-down": {
-          from: {
-            height: "0",
-          },
-          to: {
-            height: "var(--radix-accordion-content-height)",
-          },
+          from: { height: "0" },
+          to: { height: "var(--radix-accordion-content-height)" },
         },
         "accordion-up": {
-          from: {
-            height: "var(--radix-accordion-content-height)",
-          },
-          to: {
-            height: "0",
-          },
+          from: { height: "var(--radix-accordion-content-height)" },
+          to: { height: "0" },
+        },
+        "robot-slide": {
+          "0%": { transform: "var(--slide-from)" },
+          "100%": { transform: "var(--slide-to)" },
+        },
+        "pulse-glow": {
+          "0%, 100%": { opacity: "0.6" },
+          "50%": { opacity: "1" },
+        },
+        "target-pulse": {
+          "0%, 100%": { transform: "scale(1)", opacity: "0.8" },
+          "50%": { transform: "scale(1.15)", opacity: "1" },
         },
       },
       animation: {
         "accordion-down": "accordion-down 0.2s ease-out",
         "accordion-up": "accordion-up 0.2s ease-out",
+        "robot-slide": "robot-slide 0.15s ease-out",
+        "pulse-glow": "pulse-glow 2s ease-in-out infinite",
+        "target-pulse": "target-pulse 2s ease-in-out infinite",
       },
     },
   },
