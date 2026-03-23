@@ -155,7 +155,7 @@ export function pickRandomTarget(board: Board): {
   const t = board.targets[Math.floor(Math.random() * board.targets.length)];
   return {
     position: { x: t.x, y: t.y },
-    color: t.color,
+    color: t.color as 'red' | 'blue' | 'green' | 'yellow',
     symbol: t.symbol,
     type: t.type,
   };
