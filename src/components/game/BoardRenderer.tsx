@@ -1,6 +1,7 @@
-import React, { useMemo, useCallback } from 'react';
-import type { Board, Robot, Target, ActiveTarget, RobotColor, TargetSymbol } from '@/engine/types';
+import React, { useMemo, useRef } from 'react';
+import type { Board, Robot, ActiveTarget, RobotColor, TargetSymbol, Direction } from '@/engine/types';
 import { WALL_N, WALL_E, WALL_S, WALL_W } from '@/engine/types';
+import { computeSlide } from '@/engine/movement';
 
 interface BoardRendererProps {
   board: Board;
@@ -9,195 +10,182 @@ interface BoardRendererProps {
   selectedRobot: RobotColor | null;
   onRobotSelect: (color: RobotColor) => void;
   onCellTap?: (x: number, y: number) => void;
+  /** When set, tapping in line with the selected robot or dragging a robot moves it. */
+  onDirection?: (color: RobotColor, direction: Direction) => void;
   animatingMove?: { robotColor: RobotColor; from: { x: number; y: number }; to: { x: number; y: number } } | null;
 }
 
 const ROBOT_HSL: Record<RobotColor, string> = {
-  red: 'hsl(0, 85%, 55%)',
-  blue: 'hsl(220, 85%, 55%)',
-  green: 'hsl(145, 70%, 45%)',
-  yellow: 'hsl(45, 95%, 55%)',
-  black: 'hsl(0, 0%, 30%)',
+  red: 'hsl(0, 85%, 58%)', blue: 'hsl(218, 90%, 60%)', green: 'hsl(145, 70%, 46%)',
+  yellow: 'hsl(45, 95%, 55%)', black: 'hsl(0, 0%, 35%)',
 };
-
-const ROBOT_GLOW: Record<RobotColor, string> = {
-  red: 'hsl(0, 85%, 55%)',
-  blue: 'hsl(220, 85%, 55%)',
-  green: 'hsl(145, 70%, 45%)',
-  yellow: 'hsl(45, 95%, 55%)',
-  black: 'hsl(0, 0%, 50%)',
+const ROBOT_DARK: Record<RobotColor, string> = {
+  red: 'hsl(0, 75%, 35%)', blue: 'hsl(220, 75%, 35%)', green: 'hsl(145, 65%, 25%)',
+  yellow: 'hsl(40, 85%, 35%)', black: 'hsl(0, 0%, 12%)',
 };
+const WALL = 'hsl(38, 45%, 82%)';
 
-function TargetIcon({ symbol, color, size = 0.4 }: { symbol: TargetSymbol | 'vortex'; color: string; size?: number }) {
-  const cx = 0.5;
-  const cy = 0.5;
-  const r = size * 0.45;
-
+function TargetIcon({ symbol, color, r = 0.2 }: { symbol: TargetSymbol | 'vortex'; color: string; r?: number }) {
+  const p = { fill: color, fillOpacity: 0.35, stroke: color, strokeWidth: 0.05, strokeLinejoin: 'round' as const };
   switch (symbol) {
-    case 'circle':
-      return <circle cx={cx} cy={cy} r={r} fill="none" stroke={color} strokeWidth={0.06} opacity={0.7} />;
-    case 'triangle':
-      return (
-        <polygon
-          points={`${cx},${cy - r} ${cx - r * 0.87},${cy + r * 0.5} ${cx + r * 0.87},${cy + r * 0.5}`}
-          fill="none" stroke={color} strokeWidth={0.06} opacity={0.7}
-        />
-      );
-    case 'square':
-      return (
-        <rect
-          x={cx - r * 0.7} y={cy - r * 0.7} width={r * 1.4} height={r * 1.4}
-          fill="none" stroke={color} strokeWidth={0.06} opacity={0.7}
-        />
-      );
-    case 'diamond':
-      return (
-        <polygon
-          points={`${cx},${cy - r} ${cx + r * 0.7},${cy} ${cx},${cy + r} ${cx - r * 0.7},${cy}`}
-          fill="none" stroke={color} strokeWidth={0.06} opacity={0.7}
-        />
-      );
-    case 'vortex':
-      return (
-        <g>
-          <circle cx={cx} cy={cy} r={r} fill="none" stroke={color} strokeWidth={0.04} opacity={0.5} />
-          <circle cx={cx} cy={cy} r={r * 0.5} fill="none" stroke={color} strokeWidth={0.04} opacity={0.7} />
-        </g>
-      );
-    default:
-      return null;
+    case 'circle': return <circle cx={0.5} cy={0.5} r={r} {...p} />;
+    case 'triangle': return <polygon points={`0.5,${0.5 - r} ${0.5 - r * 0.95},${0.5 + r * 0.7} ${0.5 + r * 0.95},${0.5 + r * 0.7}`} {...p} />;
+    case 'square': return <rect x={0.5 - r * 0.8} y={0.5 - r * 0.8} width={r * 1.6} height={r * 1.6} rx={0.03} {...p} />;
+    case 'diamond': return <polygon points={`0.5,${0.5 - r * 1.1} ${0.5 + r * 0.8},0.5 0.5,${0.5 + r * 1.1} ${0.5 - r * 0.8},0.5`} {...p} />;
+    case 'vortex': return (
+      <g fill="none" strokeWidth={0.05}>
+        <circle cx={0.5} cy={0.5} r={r} stroke="hsl(0,85%,60%)" />
+        <circle cx={0.5} cy={0.5} r={r * 0.68} stroke="hsl(218,90%,62%)" />
+        <circle cx={0.5} cy={0.5} r={r * 0.36} stroke="hsl(145,70%,50%)" />
+        <circle cx={0.5} cy={0.5} r={r * 0.1} fill="hsl(45,95%,58%)" stroke="none" />
+      </g>
+    );
+    default: return null;
   }
 }
 
 const BoardRenderer: React.FC<BoardRendererProps> = ({
-  board,
-  robots,
-  activeTarget,
-  selectedRobot,
-  onRobotSelect,
-  onCellTap,
-  animatingMove,
+  board, robots, activeTarget, selectedRobot, onRobotSelect, onCellTap, onDirection,
 }) => {
-  const walls = useMemo(() => {
-    const lines: React.ReactNode[] = [];
-    const cells = board.cells;
+  const svgRef = useRef<SVGSVGElement>(null);
+  const start = useRef<{ cx: number; cy: number; x: number; y: number; robot: RobotColor | null } | null>(null);
 
-    for (let y = 0; y < 16; y++) {
-      for (let x = 0; x < 16; x++) {
-        const w = cells[y][x];
-        // Only draw south and east walls to avoid duplicates; draw north/west for border
-        if (w & WALL_N && y === 0) {
-          lines.push(
-            <line key={`n-${x}-${y}`} x1={x} y1={y} x2={x + 1} y2={y}
-              stroke="hsl(210, 25%, 80%)" strokeWidth={0.12} strokeLinecap="round" />
-          );
-        }
-        if (w & WALL_W && x === 0) {
-          lines.push(
-            <line key={`w-${x}-${y}`} x1={x} y1={y} x2={x} y2={y + 1}
-              stroke="hsl(210, 25%, 80%)" strokeWidth={0.12} strokeLinecap="round" />
-          );
-        }
-        if (w & WALL_S) {
-          lines.push(
-            <line key={`s-${x}-${y}`} x1={x} y1={y + 1} x2={x + 1} y2={y + 1}
-              stroke="hsl(210, 25%, 80%)" strokeWidth={0.12} strokeLinecap="round" />
-          );
-        }
-        if (w & WALL_E) {
-          lines.push(
-            <line key={`e-${x}-${y}`} x1={x + 1} y1={y} x2={x + 1} y2={y + 1}
-              stroke="hsl(210, 25%, 80%)" strokeWidth={0.12} strokeLinecap="round" />
-          );
-        }
-      }
+  const walls = useMemo(() => {
+    const out: React.ReactNode[] = [];
+    const line = (k: string, x1: number, y1: number, x2: number, y2: number) =>
+      out.push(<line key={k} x1={x1} y1={y1} x2={x2} y2={y2} />);
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+      const w = board.cells[y][x];
+      if (w & WALL_N && y === 0) line(`n${x}-${y}`, x, y, x + 1, y);
+      if (w & WALL_W && x === 0) line(`w${x}-${y}`, x, y, x, y + 1);
+      if (w & WALL_S) line(`s${x}-${y}`, x, y + 1, x + 1, y + 1);
+      if (w & WALL_E) line(`e${x}-${y}`, x + 1, y, x + 1, y + 1);
     }
-    return lines;
+    return out;
   }, [board.cells]);
 
-  const handleCellClick = useCallback((e: React.MouseEvent<SVGSVGElement>) => {
-    const svg = e.currentTarget;
-    const rect = svg.getBoundingClientRect();
-    const x = Math.floor(((e.clientX - rect.left) / rect.width) * 16);
-    const y = Math.floor(((e.clientY - rect.top) / rect.height) * 16);
+  // Where the selected robot would end up in each direction
+  const paths = useMemo(() => {
+    if (!selectedRobot || !onDirection) return [];
+    const i = robots.findIndex(r => r.color === selectedRobot);
+    if (i < 0) return [];
+    const from = robots[i].position;
+    return ([0, 1, 2, 3] as Direction[])
+      .map(d => ({ d, to: computeSlide(board, robots, i, d) }))
+      .filter(p => p.to.x !== from.x || p.to.y !== from.y)
+      .map(p => ({ ...p, from }));
+  }, [selectedRobot, robots, board, onDirection]);
 
-    // Check if a robot is at this position
-    const robot = robots.find(r => r.position.x === x && r.position.y === y);
-    if (robot) {
-      onRobotSelect(robot.color);
+  const toCell = (cx: number, cy: number) => {
+    const r = svgRef.current!.getBoundingClientRect();
+    return { x: Math.floor(((cx - r.left) / r.width) * 16), y: Math.floor(((cy - r.top) / r.height) * 16) };
+  };
+
+  const onPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    const { x, y } = toCell(e.clientX, e.clientY);
+    const robot = robots.find(r => r.position.x === x && r.position.y === y)?.color ?? null;
+    start.current = { cx: e.clientX, cy: e.clientY, x, y, robot };
+    if (robot) onRobotSelect(robot);
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+
+  const onPointerUp = (e: React.PointerEvent<SVGSVGElement>) => {
+    const s = start.current;
+    start.current = null;
+    if (!s) return;
+    const dx = e.clientX - s.cx, dy = e.clientY - s.cy;
+    const mover = s.robot ?? selectedRobot;
+    // Drag / swipe
+    if (onDirection && mover && Math.hypot(dx, dy) > 18) {
+      onDirection(mover, Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : (dy > 0 ? 2 : 0));
       return;
     }
-
-    onCellTap?.(x, y);
-  }, [robots, onRobotSelect, onCellTap]);
+    if (s.robot) return; // plain tap on a robot just selects it
+    // Tap in line with the selected robot
+    if (onDirection && selectedRobot) {
+      const pos = robots.find(r => r.color === selectedRobot)!.position;
+      if (s.x === pos.x && s.y !== pos.y) return onDirection(selectedRobot, s.y < pos.y ? 0 : 2);
+      if (s.y === pos.y && s.x !== pos.x) return onDirection(selectedRobot, s.x < pos.x ? 3 : 1);
+    }
+    onCellTap?.(s.x, s.y);
+  };
 
   return (
-    <div className="w-full max-w-[min(calc(100vw-1.5rem),500px)] mx-auto">
-      <svg
-        viewBox="0 0 16 16"
-        className="w-full aspect-square rounded-lg"
-        style={{ background: 'hsl(225, 30%, 14%)' }}
-        onClick={handleCellClick}
-      >
-        {/* Grid lines */}
-        {Array.from({ length: 17 }).map((_, i) => (
-          <React.Fragment key={`grid-${i}`}>
-            <line x1={i} y1={0} x2={i} y2={16} stroke="hsl(225, 20%, 22%)" strokeWidth={0.03} />
-            <line x1={0} y1={i} x2={16} y2={i} stroke="hsl(225, 20%, 22%)" strokeWidth={0.03} />
-          </React.Fragment>
-        ))}
+    <div className="w-full max-w-[min(calc(100vw-1.5rem),520px)] mx-auto rounded-2xl p-1.5 bg-gradient-to-br from-board-frame to-board-frame-dark shadow-board">
+      <svg ref={svgRef} viewBox="-0.05 -0.05 16.1 16.1" className="w-full aspect-square rounded-xl touch-none select-none"
+        onPointerDown={onPointerDown} onPointerUp={onPointerUp} onPointerCancel={() => (start.current = null)}>
+        <defs>
+          <linearGradient id="cell" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stopColor="hsl(225, 26%, 21%)" />
+            <stop offset="1" stopColor="hsl(225, 28%, 17%)" />
+          </linearGradient>
+          <pattern id="tiles" width="1" height="1" patternUnits="userSpaceOnUse">
+            <rect width="1" height="1" fill="hsl(225, 30%, 12%)" />
+            <rect x="0.04" y="0.04" width="0.92" height="0.92" rx="0.1" fill="url(#cell)" />
+          </pattern>
+          {(Object.keys(ROBOT_HSL) as RobotColor[]).map(c => (
+            <radialGradient key={c} id={`rb-${c}`} cx="0.35" cy="0.3" r="0.75">
+              <stop offset="0" stopColor="white" stopOpacity="0.85" />
+              <stop offset="0.25" stopColor={ROBOT_HSL[c]} />
+              <stop offset="1" stopColor={ROBOT_DARK[c]} />
+            </radialGradient>
+          ))}
+          <filter id="wallShadow" x="-10%" y="-10%" width="120%" height="120%">
+            <feDropShadow dx="0.04" dy="0.06" stdDeviation="0.04" floodColor="black" floodOpacity="0.6" />
+          </filter>
+        </defs>
 
-        {/* Center block */}
-        <rect x={7} y={7} width={2} height={2} rx={0.1}
-          fill="hsl(225, 25%, 22%)" stroke="hsl(210, 25%, 80%)" strokeWidth={0.1} />
+        <rect x={0} y={0} width={16} height={16} fill="url(#tiles)" />
+
+        {/* Centre block with the current target */}
+        <rect x={7.05} y={7.05} width={1.9} height={1.9} rx={0.2} fill="hsl(225, 30%, 10%)" stroke={WALL} strokeWidth={0.1} />
+        {activeTarget && (
+          <g transform="translate(7.25 7.25) scale(1.5)">
+            <TargetIcon symbol={activeTarget.symbol} color={activeTarget.color === 'any' ? WALL : ROBOT_HSL[activeTarget.color]} r={0.3} />
+          </g>
+        )}
 
         {/* Targets */}
-        {board.targets.map((target) => {
-          const isActive = activeTarget &&
-            activeTarget.position.x === target.x && activeTarget.position.y === target.y;
+        {board.targets.map(t => {
+          const active = activeTarget?.position.x === t.x && activeTarget?.position.y === t.y;
+          const col = ROBOT_HSL[t.color];
           return (
-            <g key={`target-${target.x}-${target.y}`}
-              transform={`translate(${target.x}, ${target.y})`}
-              opacity={isActive ? 1 : 0.5}
-            >
-              {isActive && (
-                <rect x={0.05} y={0.05} width={0.9} height={0.9} rx={0.08}
-                  fill={ROBOT_HSL[target.color]} opacity={0.15}>
-                  <animate attributeName="opacity" values="0.1;0.25;0.1" dur="2s" repeatCount="indefinite" />
+            <g key={`t${t.x}-${t.y}`} transform={`translate(${t.x}, ${t.y})`} opacity={active ? 1 : 0.55}>
+              {active && (
+                <rect x={0.06} y={0.06} width={0.88} height={0.88} rx={0.12} fill={t.type === 'vortex' ? WALL : col} opacity={0.25}>
+                  <animate attributeName="opacity" values="0.15;0.4;0.15" dur="1.6s" repeatCount="indefinite" />
                 </rect>
               )}
-              <TargetIcon symbol={target.symbol} color={ROBOT_HSL[target.color]} />
+              <TargetIcon symbol={t.symbol} color={col} />
             </g>
           );
         })}
 
+        {/* Possible moves for the selected robot */}
+        {paths.map(({ d, from, to }) => (
+          <g key={d} pointerEvents="none">
+            <line x1={from.x + 0.5} y1={from.y + 0.5} x2={to.x + 0.5} y2={to.y + 0.5}
+              stroke={ROBOT_HSL[selectedRobot!]} strokeWidth={0.08} strokeDasharray="0.15 0.15" strokeLinecap="round" opacity={0.55} />
+            <circle cx={to.x + 0.5} cy={to.y + 0.5} r={0.22} fill="none" stroke={ROBOT_HSL[selectedRobot!]} strokeWidth={0.06} opacity={0.8} />
+          </g>
+        ))}
+
         {/* Walls */}
-        {walls}
+        <g stroke={WALL} strokeWidth={0.14} strokeLinecap="round" filter="url(#wallShadow)">{walls}</g>
 
         {/* Robots */}
-        {robots.map((robot) => {
-          const isSelected = selectedRobot === robot.color;
-          const isAnimating = animatingMove?.robotColor === robot.color;
-          const displayX = robot.position.x;
-          const displayY = robot.position.y;
-
+        {robots.map(robot => {
+          const sel = selectedRobot === robot.color;
           return (
-            <g key={robot.color} transform={`translate(${displayX + 0.5}, ${displayY + 0.5})`}
-              style={{ cursor: 'pointer', transition: isAnimating ? 'none' : 'transform 0.15s ease-out' }}
-            >
-              {isSelected && (
-                <circle cx={0} cy={0} r={0.45} fill="none"
-                  stroke={ROBOT_GLOW[robot.color]} strokeWidth={0.06} opacity={0.5}>
-                  <animate attributeName="r" values="0.42;0.48;0.42" dur="1.5s" repeatCount="indefinite" />
-                  <animate attributeName="opacity" values="0.3;0.7;0.3" dur="1.5s" repeatCount="indefinite" />
+            <g key={robot.color} style={{ transform: `translate(${robot.position.x + 0.5}px, ${robot.position.y + 0.5}px)`, transition: 'transform 0.22s cubic-bezier(.3,.7,.4,1)', cursor: 'grab' }}>
+              <ellipse cx={0.04} cy={0.3} rx={0.3} ry={0.09} fill="black" opacity={0.45} />
+              {sel && (
+                <circle r={0.46} fill="none" stroke="white" strokeWidth={0.05} opacity={0.6}>
+                  <animate attributeName="r" values="0.42;0.49;0.42" dur="1.4s" repeatCount="indefinite" />
                 </circle>
               )}
-              <circle cx={0} cy={0} r={0.35} fill={ROBOT_HSL[robot.color]}
-                stroke={isSelected ? 'hsl(0, 0%, 100%)' : 'hsl(0, 0%, 0%)'} strokeWidth={isSelected ? 0.08 : 0.04}
-                style={{ filter: isSelected ? `drop-shadow(0 0 0.15px ${ROBOT_GLOW[robot.color]})` : undefined }}
-              />
-              {/* Robot inner detail */}
-              <circle cx={0} cy={-0.08} r={0.12} fill="hsl(0, 0%, 100%)" opacity={0.25} />
+              <circle r={0.34} fill={`url(#rb-${robot.color})`} stroke={sel ? 'white' : ROBOT_DARK[robot.color]} strokeWidth={sel ? 0.07 : 0.04} />
+              <circle cx={-0.1} cy={-0.12} r={0.07} fill="white" opacity={0.7} />
             </g>
           );
         })}

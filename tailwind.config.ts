@@ -13,6 +13,7 @@ export default {
       },
     },
     extend: {
+      boxShadow: { board: 'var(--shadow-board)' },
       colors: {
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
@@ -74,6 +75,7 @@ export default {
           DEFAULT: "hsl(var(--success))",
           foreground: "hsl(var(--success-foreground))",
         },
+        'board-frame': { DEFAULT: 'hsl(var(--board-frame))', dark: 'hsl(var(--board-frame-dark))' },
         warning: {
           DEFAULT: "hsl(var(--warning))",
           foreground: "hsl(var(--warning-foreground))",

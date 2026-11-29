@@ -3,6 +3,7 @@
 @tailwind utilities;
 
 @layer base {
+  body { background-image: radial-gradient(ellipse at top, hsl(200 40% 16%) 0%, transparent 60%); background-attachment: fixed; }
   :root {
     --background: 225 35% 8%;
     --foreground: 210 20% 92%;
@@ -33,6 +34,9 @@
     --ring: 175 65% 42%;
 
     --radius: 0.75rem;
+    --board-frame: 38 30% 40%;
+    --board-frame-dark: 30 30% 18%;
+    --shadow-board: 0 20px 50px -15px hsl(0 0% 0% / 0.7), 0 0 0 1px hsl(38 40% 60% / 0.25);
 
     --sidebar-background: 225 30% 10%;
     --sidebar-foreground: 210 20% 85%;

@@ -68,15 +68,16 @@ const PlayMode: React.FC = () => {
     setOptimal(null);
   }, [activeTarget, foundTargets, board, robots]);
 
-  const handleMove = useCallback((direction: Direction) => {
-    if (!selectedRobot || solved) return;
-    const robotIndex = robots.findIndex(r => r.color === selectedRobot);
+  const handleMove = useCallback((direction: Direction, color?: RobotColor) => {
+    const mover = color ?? selectedRobot;
+    if (!mover || solved) return;
+    const robotIndex = robots.findIndex(r => r.color === mover);
     if (robotIndex === -1) return;
 
     const { newRobots, from, to, moved } = applyMove(board, robots, robotIndex, direction);
     if (!moved) return;
 
-    const move: Move = { robotColor: selectedRobot, direction, from, to };
+    const move: Move = { robotColor: mover, direction, from, to };
     setMoveHistory(prev => [...prev, move]);
     setRobots(newRobots);
   }, [selectedRobot, robots, board, solved]);
@@ -273,13 +274,14 @@ const PlayMode: React.FC = () => {
 
       {/* Board */}
       <div className="flex-1 flex items-center justify-center px-3"
-        onTouchStart={handleTouchStart} onTouchEnd={handleTouchEnd}>
+>
         <BoardRenderer
           board={board}
           robots={robots}
           activeTarget={activeTarget}
           selectedRobot={selectedRobot}
           onRobotSelect={setSelectedRobot}
+          onDirection={(c, d) => { setSelectedRobot(c); handleMove(d, c); }}
         />
       </div>
 
