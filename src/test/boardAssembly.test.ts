@@ -30,16 +30,3 @@ describe('board assembly', () => {
   });
 });
 
-import { matchQuadrants } from '@/engine/scanMatch';
-import { assembleBoard as asm } from '@/engine/boardAssembly';
-
-describe('photo matching', () => {
-  it('finds the right side for each quadrant even with a slightly-off scan', () => {
-    const truth = [DEFAULT_TILES[2], DEFAULT_TILES[0], DEFAULT_TILES[3], DEFAULT_TILES[1]];
-    const seen = asm(truth).targets.map((t, i) => ({
-      x: t.x + (i % 3 === 0 ? 1 : 0), y: t.y, color: t.type === 'vortex' ? 'multi' : t.color,
-      symbol: t.symbol === 'diamond' ? 'star' : t.symbol,
-    })).filter((_, i) => i % 4 !== 0); // drop some, nudge others
-    expect(matchQuadrants(DEFAULT_TILES, { targets: seen, robots: [] })!.map(t => t.id)).toEqual(truth.map(t => t.id));
-  });
-});

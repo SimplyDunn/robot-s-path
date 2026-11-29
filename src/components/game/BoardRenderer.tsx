@@ -13,6 +13,8 @@ interface BoardRendererProps {
   /** When set, tapping in line with the selected robot or dragging a robot moves it. */
   onDirection?: (color: RobotColor, direction: Direction) => void;
   animatingMove?: { robotColor: RobotColor; from: { x: number; y: number }; to: { x: number; y: number } } | null;
+  /** Robots the photo reader wasn't sure about: drawn with a dashed ring and a "?" until confirmed. */
+  flaggedRobots?: RobotColor[];
 }
 
 const ROBOT_HSL: Record<RobotColor, string> = {
@@ -45,7 +47,7 @@ function TargetIcon({ symbol, color, r = 0.2 }: { symbol: TargetSymbol | 'vortex
 }
 
 const BoardRenderer: React.FC<BoardRendererProps> = ({
-  board, robots, activeTarget, selectedRobot, onRobotSelect, onCellTap, onDirection,
+  board, robots, activeTarget, selectedRobot, onRobotSelect, onCellTap, onDirection, flaggedRobots,
 }) => {
   const svgRef = useRef<SVGSVGElement>(null);
   const start = useRef<{ cx: number; cy: number; x: number; y: number; robot: RobotColor | null } | null>(null);
@@ -186,6 +188,13 @@ const BoardRenderer: React.FC<BoardRendererProps> = ({
               )}
               <circle r={0.34} fill={`url(#rb-${robot.color})`} stroke={sel ? 'white' : ROBOT_DARK[robot.color]} strokeWidth={sel ? 0.07 : 0.04} />
               <circle cx={-0.1} cy={-0.12} r={0.07} fill="white" opacity={0.7} />
+              {flaggedRobots?.includes(robot.color) && (
+                <g pointerEvents="none">
+                  <circle r={0.47} fill="none" stroke="hsl(38, 92%, 55%)" strokeWidth={0.07} strokeDasharray="0.12 0.1" />
+                  <circle cx={0.3} cy={-0.3} r={0.17} fill="hsl(38, 92%, 55%)" />
+                  <text x={0.3} y={-0.24} fontSize={0.24} fontWeight={700} textAnchor="middle" fill="hsl(38, 10%, 10%)">?</text>
+                </g>
+              )}
             </g>
           );
         })}

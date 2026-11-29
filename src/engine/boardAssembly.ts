@@ -22,7 +22,7 @@ export function orientTile(t: TileSide, corner: Corner): TileSide {
 }
 
 // Quadrant order: top-left, top-right, bottom-right, bottom-left
-const SLOTS: { corner: Corner; ox: number; oy: number }[] = [
+export const SLOTS: { corner: Corner; ox: number; oy: number }[] = [
   { corner: 'br', ox: 0, oy: 0 }, { corner: 'bl', ox: 8, oy: 0 },
   { corner: 'tl', ox: 8, oy: 8 }, { corner: 'tr', ox: 0, oy: 8 },
 ];
