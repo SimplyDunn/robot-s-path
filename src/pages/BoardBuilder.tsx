@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Lightbulb, Play, Shuffle } from 'lucide-react';
+import { ArrowLeft, Camera, Lightbulb, Play, Shuffle } from 'lucide-react';
+import { supabase } from '@/integrations/supabase/client';
+import { matchQuadrants, scanRobots, type ScanResult } from '@/engine/scanMatch';
 import BoardRenderer from '@/components/game/BoardRenderer';
 import { DEFAULT_TILES } from '@/engine/defaultTiles';
 import { assembleBoard, hasFullTargetSet } from '@/engine/boardAssembly';
@@ -30,6 +32,28 @@ const BoardBuilder: React.FC = () => {
   const [target, setTarget] = useState<ActiveTarget | null>(null);
   const [result, setResult] = useState<SolverResult | null>(null);
   const [solving, setSolving] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const [scanMsg, setScanMsg] = useState<string | null>(null);
+
+  const handlePhoto = async (file: File | undefined) => {
+    if (!file) return;
+    setScanning(true); setScanMsg(null);
+    try {
+      const image = await shrinkImage(file);
+      const { data, error } = await supabase.functions.invoke<ScanResult & { error?: string }>('scan-board', { body: { image } });
+      if (error || !data || data.error) throw new Error(data?.error ?? 'Could not read the photo. Try again.');
+      const quads = matchQuadrants(tiles, data);
+      if (!quads) throw new Error('No matching board pieces found.');
+      setSlots(quads.map(t => t.id));
+      setRobots(prev => scanRobots(data, prev));
+      setTarget(null); setResult(null); setPlacing('target');
+      setScanMsg(`Found ${quads.map(t => t.name).join(', ')}. Check the robots, then tap the target.`);
+    } catch (e) {
+      setScanMsg(e instanceof Error ? e.message : 'Scan failed.');
+    } finally {
+      setScanning(false);
+    }
+  };
 
   const pieceOf = (id: string) => { const t = tiles.find(x => x.id === id); return t?.pieceId ?? id; };
   const setSlot = (i: number, id: string) => {
@@ -69,6 +93,15 @@ const BoardBuilder: React.FC = () => {
         </button>
         <h1 className="text-lg font-bold text-foreground flex-1 text-center">Board Builder</h1>
         <div className="w-11" />
+      </div>
+
+      <div className="px-3 pb-2 max-w-[500px] mx-auto w-full">
+        <label className={`flex items-center justify-center gap-2 w-full py-3 rounded-xl bg-primary text-primary-foreground font-semibold cursor-pointer active:scale-95 transition-all ${scanning ? 'opacity-60 pointer-events-none' : ''}`}>
+          <Camera className="w-5 h-5" /> {scanning ? 'Reading photo…' : 'Scan board photo'}
+          <input type="file" accept="image/*" capture="environment" className="hidden"
+            onChange={e => { handlePhoto(e.target.files?.[0]); e.target.value = ''; }} />
+        </label>
+        {scanMsg && <p className="text-xs text-center text-muted-foreground mt-1">{scanMsg}</p>}
       </div>
 
       <div className="px-3 grid grid-cols-2 gap-2 max-w-[500px] mx-auto w-full">
@@ -148,3 +181,12 @@ const BoardBuilder: React.FC = () => {
 };
 
 export default BoardBuilder;
+
+async function shrinkImage(file: File, max = 1600): Promise<string> {
+  const bmp = await createImageBitmap(file);
+  const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.85);
+}
