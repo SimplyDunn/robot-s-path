@@ -26,7 +26,7 @@ export function solve(
 ): SolverResult {
   const startTime = performance.now();
   let nodesExplored = 0;
-  let cacheHits = 0;
+  const cacheHits = 0;
 
   for (let depthLimit = 1; depthLimit <= maxSearchDepth; depthLimit++) {
     const visited = new Map<string, number>();

@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect, useRef } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { ArrowLeft, RotateCcw, Undo2, Shuffle, Eye, Lightbulb, Trophy, LayoutGrid } from 'lucide-react';
 import BoardRenderer from '@/components/game/BoardRenderer';
@@ -27,7 +27,6 @@ const PlayMode: React.FC = () => {
   const [solving, setSolving] = useState(false);
   const [showSolution, setShowSolution] = useState(false);
   const [solutionStep, setSolutionStep] = useState(0);
-  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
 
   // Check win condition
   useEffect(() => {
@@ -167,32 +166,6 @@ const PlayMode: React.FC = () => {
     setMoveHistory(prev => [...prev, move]);
     setSolutionStep(prev => prev + 1);
   }, [solverResult, showSolution, solutionStep, robots, board]);
-
-  // Swipe support
-  const handleTouchStart = useCallback((e: React.TouchEvent) => {
-    const touch = e.touches[0];
-    touchStartRef.current = { x: touch.clientX, y: touch.clientY };
-  }, []);
-
-  const handleTouchEnd = useCallback((e: React.TouchEvent) => {
-    if (!touchStartRef.current || !selectedRobot) return;
-    const touch = e.changedTouches[0];
-    const dx = touch.clientX - touchStartRef.current.x;
-    const dy = touch.clientY - touchStartRef.current.y;
-    const absDx = Math.abs(dx);
-    const absDy = Math.abs(dy);
-
-    if (Math.max(absDx, absDy) < 30) return; // Too small
-
-    let direction: Direction;
-    if (absDx > absDy) {
-      direction = dx > 0 ? 1 : 3; // EAST : WEST
-    } else {
-      direction = dy > 0 ? 2 : 0; // SOUTH : NORTH
-    }
-    handleMove(direction);
-    touchStartRef.current = null;
-  }, [selectedRobot, handleMove]);
 
   // Keyboard support
   useEffect(() => {
