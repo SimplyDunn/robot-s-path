@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { ArrowLeft, RotateCcw, Undo2, Shuffle, Eye, Lightbulb, Trophy, LayoutGrid } from 'lucide-react';
 import BoardRenderer from '@/components/game/BoardRenderer';
 import DirectionControls from '@/components/game/DirectionControls';
@@ -11,10 +11,11 @@ import type { Board, Robot, ActiveTarget, RobotColor, Direction, Move, SolverRes
 
 const PlayMode: React.FC = () => {
   const navigate = useNavigate();
-  const [board, setBoard] = useState<Board>(() => createRandomBoard());
-  const [robots, setRobots] = useState<Robot[]>(() => randomizeRobotPositions(board));
+  const preset = useLocation().state as { board: Board; robots: Robot[]; target: ActiveTarget } | null;
+  const [board, setBoard] = useState<Board>(() => preset?.board ?? createRandomBoard());
+  const [robots, setRobots] = useState<Robot[]>(() => preset?.robots ?? randomizeRobotPositions(board));
   const [initialRobots, setInitialRobots] = useState<Robot[]>(() => robots.map(r => ({ ...r, position: { ...r.position } })));
-  const [activeTarget, setActiveTarget] = useState<ActiveTarget | null>(() => pickRandomTarget(board));
+  const [activeTarget, setActiveTarget] = useState<ActiveTarget | null>(() => preset?.target ?? pickRandomTarget(board));
   const [foundTargets, setFoundTargets] = useState<string[]>([]);
   const [optimal, setOptimal] = useState<SolverResult | null>(null);
   const [checking, setChecking] = useState(false);
