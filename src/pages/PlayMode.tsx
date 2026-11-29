@@ -1,17 +1,17 @@
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, RotateCcw, Undo2, Shuffle, Eye, Lightbulb, Trophy } from 'lucide-react';
+import { ArrowLeft, RotateCcw, Undo2, Shuffle, Eye, Lightbulb, Trophy, LayoutGrid } from 'lucide-react';
 import BoardRenderer from '@/components/game/BoardRenderer';
 import DirectionControls from '@/components/game/DirectionControls';
 import GameHeader from '@/components/game/GameHeader';
-import { createSampleBoard, randomizeRobotPositions, pickRandomTarget } from '@/engine/sampleData';
-import { applyMove } from '@/engine/movement';
+import { createRandomBoard, randomizeRobotPositions, pickRandomTarget } from '@/engine/sampleData';
+import { applyMove, isGoalReached } from '@/engine/movement';
 import { solveAsync } from '@/engine/solver';
 import type { Board, Robot, ActiveTarget, RobotColor, Direction, Move, SolverResult } from '@/engine/types';
 
 const PlayMode: React.FC = () => {
   const navigate = useNavigate();
-  const [board] = useState<Board>(() => createSampleBoard());
+  const [board, setBoard] = useState<Board>(() => createRandomBoard());
   const [robots, setRobots] = useState<Robot[]>(() => randomizeRobotPositions(board));
   const [initialRobots, setInitialRobots] = useState<Robot[]>(() => robots.map(r => ({ ...r, position: { ...r.position } })));
   const [activeTarget, setActiveTarget] = useState<ActiveTarget | null>(() => pickRandomTarget(board));
@@ -28,11 +28,7 @@ const PlayMode: React.FC = () => {
   // Check win condition
   useEffect(() => {
     if (!activeTarget || solved) return;
-    const targetRobot = robots.find(r => r.color === activeTarget.color);
-    if (targetRobot &&
-      targetRobot.position.x === activeTarget.position.x &&
-      targetRobot.position.y === activeTarget.position.y &&
-      moveHistory.length >= 2) {
+    if (isGoalReached(robots, activeTarget) && moveHistory.length >= 2) {
       setSolved(true);
     }
   }, [robots, activeTarget, moveHistory, solved]);
@@ -81,6 +77,19 @@ const PlayMode: React.FC = () => {
     setSolverResult(null);
     setShowSolution(false);
   }, [board]);
+
+  const handleNewBoard = useCallback(() => {
+    const b = createRandomBoard();
+    setBoard(b);
+    const newRobots = randomizeRobotPositions(b);
+    setRobots(newRobots);
+    setInitialRobots(newRobots.map(r => ({ ...r, position: { ...r.position } })));
+    setActiveTarget(pickRandomTarget(b));
+    setMoveHistory([]);
+    setSolved(false);
+    setSolverResult(null);
+    setShowSolution(false);
+  }, []);
 
   const handleSolve = useCallback(async () => {
     if (!activeTarget || solving) return;
@@ -227,6 +236,9 @@ const PlayMode: React.FC = () => {
           </button>
           <button className={btnClass} onClick={handleScramble}>
             <Shuffle className="w-4 h-4" /> New
+          </button>
+          <button className={btnClass} onClick={handleNewBoard}>
+            <LayoutGrid className="w-4 h-4" /> New board
           </button>
           <button className={btnClass} onClick={handleSolve} disabled={solving || !activeTarget}>
             <Lightbulb className="w-4 h-4" /> {solving ? 'Solving...' : 'Solve'}

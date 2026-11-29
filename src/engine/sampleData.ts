@@ -1,3 +1,6 @@
+import { DEFAULT_TILES } from './defaultTiles';
+import { assembleBoard, pickRandomQuadrants } from './boardAssembly';
+import { loadTileLibrary } from './persistence';
 import {
   type Board, type Target, type Robot,
   WALL_N, WALL_E, WALL_S, WALL_W,
@@ -155,8 +158,16 @@ export function pickRandomTarget(board: Board): {
   const t = board.targets[Math.floor(Math.random() * board.targets.length)];
   return {
     position: { x: t.x, y: t.y },
-    color: t.color as 'red' | 'blue' | 'green' | 'yellow',
+    color: t.type === 'vortex' ? 'any' : t.color as 'red' | 'blue' | 'green' | 'yellow',
     symbol: t.symbol,
     type: t.type,
   };
+}
+
+/** Random board from the default sides plus the user's saved tiles. */
+export function createRandomBoard(): Board {
+  let custom: ReturnType<typeof loadTileLibrary> = [];
+  try { custom = loadTileLibrary(); } catch { /* ignore bad storage */ }
+  const quads = pickRandomQuadrants([...DEFAULT_TILES, ...custom]);
+  return quads ? assembleBoard(quads) : createSampleBoard();
 }

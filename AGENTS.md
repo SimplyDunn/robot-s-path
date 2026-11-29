@@ -1,0 +1,1 @@
+- Default board sides 1B–4B are transcribed from the user's photo in src/engine/defaultTiles.ts; random boards use pickRandomQuadrants. Why: one side per physical piece, and every board must have all 16 colour/symbol targets plus the vortex.

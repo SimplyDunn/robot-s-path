@@ -39,7 +39,7 @@ export interface Target {
   x: number;
   y: number;
   color: RobotColor;
-  symbol: TargetSymbol;
+  symbol: TargetSymbol | 'vortex';
   type: TargetType;
 }
 
@@ -52,6 +52,8 @@ export interface DiagonalBarrier {
 
 export interface TileSide {
   id: string;
+  /** Physical piece this side belongs to; two sides of one piece can't share a board. */
+  pieceId?: string;
   name: string;
   setType: SetType;
   boardColorGroup: BoardColorGroup;
