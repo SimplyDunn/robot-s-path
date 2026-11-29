@@ -15,6 +15,9 @@ const PlayMode: React.FC = () => {
   const [robots, setRobots] = useState<Robot[]>(() => randomizeRobotPositions(board));
   const [initialRobots, setInitialRobots] = useState<Robot[]>(() => robots.map(r => ({ ...r, position: { ...r.position } })));
   const [activeTarget, setActiveTarget] = useState<ActiveTarget | null>(() => pickRandomTarget(board));
+  const [foundTargets, setFoundTargets] = useState<string[]>([]);
+  const [optimal, setOptimal] = useState<SolverResult | null>(null);
+  const [checking, setChecking] = useState(false);
   const [selectedRobot, setSelectedRobot] = useState<RobotColor | null>(null);
   const [moveHistory, setMoveHistory] = useState<Move[]>([]);
   const [startTime] = useState(Date.now());
@@ -30,8 +33,39 @@ const PlayMode: React.FC = () => {
     if (!activeTarget || solved) return;
     if (isGoalReached(robots, activeTarget) && moveHistory.length >= 2) {
       setSolved(true);
+      // Compare with the best computer path from this round's start
+      if (!showSolution) {
+        setChecking(true);
+        solveAsync(board, initialRobots, activeTarget, {
+          includeBlackRobot: false, includeDiagonalBarriers: false, requireRicochet: true,
+        }).then(res => { setOptimal(res); setChecking(false); });
+      }
     }
-  }, [robots, activeTarget, moveHistory, solved]);
+  }, [robots, activeTarget, moveHistory, solved, showSolution, board, initialRobots]);
+
+  const targetKey = (t: { position: { x: number; y: number } }) => `${t.position.x},${t.position.y}`;
+  const allFound = activeTarget ? foundTargets.length + 1 >= board.targets.length : false;
+
+  // Same board, robots stay where they landed, new unfound target
+  const handleNextTarget = useCallback(() => {
+    if (!activeTarget) return;
+    const found = [...foundTargets, targetKey(activeTarget)];
+    const remaining = board.targets.filter(t => !found.includes(`${t.x},${t.y}`));
+    if (remaining.length === 0) return;
+    const t = remaining[Math.floor(Math.random() * remaining.length)];
+    setFoundTargets(found);
+    setActiveTarget({
+      position: { x: t.x, y: t.y },
+      color: t.type === 'vortex' ? 'any' : t.color,
+      symbol: t.symbol, type: t.type,
+    });
+    setInitialRobots(robots.map(r => ({ ...r, position: { ...r.position } })));
+    setMoveHistory([]);
+    setSolved(false);
+    setSolverResult(null);
+    setShowSolution(false);
+    setOptimal(null);
+  }, [activeTarget, foundTargets, board, robots]);
 
   const handleMove = useCallback((direction: Direction) => {
     if (!selectedRobot || solved) return;
@@ -65,6 +99,7 @@ const PlayMode: React.FC = () => {
     setSolved(false);
     setSolverResult(null);
     setShowSolution(false);
+    setOptimal(null);
   }, [initialRobots]);
 
   const handleScramble = useCallback(() => {
@@ -76,6 +111,8 @@ const PlayMode: React.FC = () => {
     setSolved(false);
     setSolverResult(null);
     setShowSolution(false);
+    setOptimal(null);
+    setFoundTargets([]);
   }, [board]);
 
   const handleNewBoard = useCallback(() => {
@@ -89,6 +126,8 @@ const PlayMode: React.FC = () => {
     setSolved(false);
     setSolverResult(null);
     setShowSolution(false);
+    setOptimal(null);
+    setFoundTargets([]);
   }, []);
 
   const handleSolve = useCallback(async () => {
@@ -202,6 +241,32 @@ const PlayMode: React.FC = () => {
         <div className="mx-3 mb-2 px-4 py-3 bg-success/20 border border-success/30 rounded-xl text-center">
           <Trophy className="w-5 h-5 text-success inline-block mr-1.5" />
           <span className="text-success font-bold">Solved in {moveHistory.length} moves!</span>
+          {!showSolution && (
+            <div className="text-sm mt-1 text-foreground">
+              {checking ? 'Checking the best path…'
+                : optimal && optimal.optimal ? (
+                  optimal.solution.length < moveHistory.length ? (
+                    <>
+                      Best path is <b>{optimal.solution.length}</b> moves.{' '}
+                      <button className="underline font-semibold" onClick={() => { setSolverResult(optimal); setShowSolution(true); setSolutionStep(0); setRobots(initialRobots.map(r => ({ ...r, position: { ...r.position } }))); setMoveHistory([]); setSolved(false); }}>
+                        Show me
+                      </button>
+                    </>
+                  ) : <>That matches the best path. Perfect!</>
+                ) : null}
+            </div>
+          )}
+          <div className="mt-2 flex justify-center gap-2">
+            {!allFound ? (
+              <button onClick={handleNextTarget} className="px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-semibold active:scale-95">
+                Next target ({foundTargets.length + 1}/{board.targets.length} found)
+              </button>
+            ) : (
+              <button onClick={handleNewBoard} className="px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-semibold active:scale-95">
+                All {board.targets.length} found! New board
+              </button>
+            )}
+          </div>
         </div>
       )}
 
