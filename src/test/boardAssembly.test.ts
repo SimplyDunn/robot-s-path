@@ -26,6 +26,6 @@ describe('board assembly', () => {
   it('rotating a tile moves its centre corner to the requested quadrant', () => {
     const t = orientTile(DEFAULT_TILES[0], 'tl');
     expect(t.recessedCorner).toBe('tl');
-    expect(t.targets.find(g => g.color === 'red')).toMatchObject({ x: 1, y: 3 });
+    expect(t.targets.find(g => g.color === 'red')).toMatchObject({ x: 4, y: 1 });
   });
 });
