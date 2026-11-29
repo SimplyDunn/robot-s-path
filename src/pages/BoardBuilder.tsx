@@ -1,9 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Camera, Lightbulb, Play, Shuffle } from 'lucide-react';
-import { supabase } from '@/integrations/supabase/client';
-import { matchQuadrants, scanRobots, type ScanResult } from '@/engine/scanMatch';
+import { ArrowLeft, Camera, Check, Lightbulb, Play, Shuffle } from 'lucide-react';
 import BoardRenderer from '@/components/game/BoardRenderer';
+import BoardScanner from '@/components/game/BoardScanner';
+import type { BoardReading } from '@/engine/vision/recognize';
 import { DEFAULT_TILES } from '@/engine/defaultTiles';
 import { assembleBoard, hasFullTargetSet } from '@/engine/boardAssembly';
 import { loadTileLibrary } from '@/engine/persistence';
@@ -32,32 +32,55 @@ const BoardBuilder: React.FC = () => {
   const [target, setTarget] = useState<ActiveTarget | null>(null);
   const [result, setResult] = useState<SolverResult | null>(null);
   const [solving, setSolving] = useState(false);
-  const [scanning, setScanning] = useState(false);
+  const [scanFile, setScanFile] = useState<File | null>(null);
   const [scanMsg, setScanMsg] = useState<string | null>(null);
+  const [scanPhoto, setScanPhoto] = useState<string | null>(null);
+  // What the photo reader wasn't sure about, until the player confirms or fixes it.
+  const [unsureRobots, setUnsureRobots] = useState<RobotColor[]>([]);
+  const [unsureSlots, setUnsureSlots] = useState<number[]>([]);
 
-  const handlePhoto = async (file: File | undefined) => {
-    if (!file) return;
-    setScanning(true); setScanMsg(null);
-    try {
-      const image = await shrinkImage(file);
-      const { data, error } = await supabase.functions.invoke<ScanResult & { error?: string }>('scan-board', { body: { image } });
-      if (error || !data || data.error) throw new Error(data?.error ?? 'Could not read the photo. Try again.');
-      const quads = matchQuadrants(tiles, data);
-      if (!quads) throw new Error('No matching board pieces found.');
-      setSlots(quads.map(t => t.id));
-      setRobots(prev => scanRobots(data, prev));
-      setTarget(null); setResult(null); setPlacing('target');
-      setScanMsg(`Found ${quads.map(t => t.name).join(', ')}. Check the robots, then tap the target.`);
-    } catch (e) {
-      setScanMsg(e instanceof Error ? e.message : 'Scan failed.');
-    } finally {
-      setScanning(false);
+  const handleReading = (reading: BoardReading, photo: string) => {
+    setScanFile(null);
+    setScanPhoto(photo);
+    setSlots(reading.slots.map(s => s.tile.id));
+    const nextRobots = robots.map(r => {
+      const seen = reading.robots.find(x => x.color === r.color)?.position;
+      return seen ? { ...r, position: seen } : r;
+    });
+    setRobots(nextRobots);
+    setTarget(null); setResult(null);
+    const robotsToCheck = reading.robots.filter(r => !r.sure).map(r => r.color);
+    const slotsToCheck = reading.slots.flatMap((s, i) => (s.sure ? [] : [i]));
+    setUnsureRobots(robotsToCheck);
+    setUnsureSlots(slotsToCheck);
+    setPlacing(robotsToCheck[0] ?? 'target');
+    if (reading.allSure) {
+      setScanMsg(`Read ${reading.slots.map(s => s.tile.name).join(', ')} and all four robots. Tap the target symbol.`);
+    } else {
+      const parts: string[] = [];
+      if (slotsToCheck.length) parts.push(`check the ${slotsToCheck.map(i => SLOT_NAMES[i].toLowerCase()).join(', ')} board side${slotsToCheck.length > 1 ? 's' : ''} (highlighted)`);
+      if (robotsToCheck.length) parts.push(`check the robots marked "?": tap one if it is right, or tap its real square`);
+      setScanMsg(`Not sure about everything. Please ${parts.join(', and ')}. Compare with your photo below.`);
     }
+  };
+
+  // Tapping a "?" robot confirms it is where the reader put it.
+  const handleRobotTap = (c: RobotColor) => {
+    if (!unsureRobots.includes(c)) return setPlacing(c);
+    const rest = unsureRobots.filter(x => x !== c);
+    setUnsureRobots(rest);
+    setPlacing(rest[0] ?? 'target');
+  };
+
+  const confirmScan = () => {
+    setUnsureRobots([]); setUnsureSlots([]); setPlacing('target');
+    setScanMsg('Board confirmed. Tap the target symbol.');
   };
 
   const pieceOf = (id: string) => { const t = tiles.find(x => x.id === id); return t?.pieceId ?? id; };
   const setSlot = (i: number, id: string) => {
     setSlots(prev => prev.map((s, j) => (j === i ? id : s)));
+    setUnsureSlots(prev => prev.filter(j => j !== i));
     setTarget(null); setResult(null);
   };
 
@@ -71,6 +94,13 @@ const BoardBuilder: React.FC = () => {
     if ((x === 7 || x === 8) && (y === 7 || y === 8)) return;
     if (robots.some(r => r.position.x === x && r.position.y === y)) return;
     setRobots(prev => prev.map(r => (r.color === placing ? { ...r, position: { x, y } } : r)));
+    if (unsureRobots.length) {
+      // After a scan, step through only the robots that still need checking.
+      const rest = unsureRobots.filter(c => c !== placing);
+      setUnsureRobots(rest);
+      setPlacing(rest[0] ?? 'target');
+      return;
+    }
     const next = ROBOT_COLORS[ROBOT_COLORS.indexOf(placing) + 1];
     setPlacing(next ?? 'target');
   };
@@ -96,12 +126,24 @@ const BoardBuilder: React.FC = () => {
       </div>
 
       <div className="px-3 pb-2 max-w-[500px] mx-auto w-full">
-        <label className={`flex items-center justify-center gap-2 w-full py-3 rounded-xl bg-primary text-primary-foreground font-semibold cursor-pointer active:scale-95 transition-all ${scanning ? 'opacity-60 pointer-events-none' : ''}`}>
-          <Camera className="w-5 h-5" /> {scanning ? 'Reading photo…' : 'Scan board photo'}
-          <input type="file" accept="image/*" capture="environment" className="hidden"
-            onChange={e => { handlePhoto(e.target.files?.[0]); e.target.value = ''; }} />
-        </label>
-        {scanMsg && <p className="text-xs text-center text-muted-foreground mt-1">{scanMsg}</p>}
+        <div className="flex gap-2">
+          <label className="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl bg-primary text-primary-foreground font-semibold cursor-pointer active:scale-95 transition-all">
+            <Camera className="w-5 h-5" /> Take photo
+            <input type="file" accept="image/*" capture="environment" className="hidden"
+              onChange={e => { const f = e.target.files?.[0]; if (f) setScanFile(f); e.target.value = ''; }} />
+          </label>
+          <label className="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl bg-secondary text-secondary-foreground font-semibold cursor-pointer active:scale-95 transition-all">
+            Upload photo
+            <input type="file" accept="image/*" className="hidden"
+              onChange={e => { const f = e.target.files?.[0]; if (f) setScanFile(f); e.target.value = ''; }} />
+          </label>
+        </div>
+        {scanMsg && <p className={`text-xs text-center mt-1 ${unsureRobots.length || unsureSlots.length ? 'text-warning' : 'text-muted-foreground'}`}>{scanMsg}</p>}
+        {(unsureRobots.length > 0 || unsureSlots.length > 0) && (
+          <button onClick={confirmScan} className="mt-1 mx-auto flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-secondary text-secondary-foreground text-xs font-semibold">
+            <Check className="w-4 h-4" /> It all looks right
+          </button>
+        )}
       </div>
 
       <div className="px-3 grid grid-cols-2 gap-2 max-w-[500px] mx-auto w-full">
@@ -109,7 +151,7 @@ const BoardBuilder: React.FC = () => {
           <label key={name} className="text-xs text-muted-foreground">
             {name}
             <select value={slots[i]} onChange={e => setSlot(i, e.target.value)} aria-label={`${name} quadrant`}
-              className="mt-1 w-full rounded-lg bg-secondary text-foreground px-2 py-2 text-sm">
+              className={`mt-1 w-full rounded-lg bg-secondary text-foreground px-2 py-2 text-sm ${unsureSlots.includes(i) ? 'ring-2 ring-warning' : ''}`}>
               {tiles.map(t => (
                 <option key={t.id} value={t.id}
                   disabled={t.id !== slots[i] && slots.some((s, j) => j !== i && pieceOf(s) === (t.pieceId ?? t.id))}>
@@ -128,7 +170,13 @@ const BoardBuilder: React.FC = () => {
 
       <div className="px-3 py-3">
         <BoardRenderer board={board} robots={robots} activeTarget={target} selectedRobot={placing === 'target' ? null : placing}
-          onRobotSelect={c => setPlacing(c)} onCellTap={handleCellTap} />
+          onRobotSelect={handleRobotTap} onCellTap={handleCellTap} flaggedRobots={unsureRobots} />
+        {scanPhoto && (
+          <details className="max-w-[520px] mx-auto mt-2 text-xs text-muted-foreground">
+            <summary className="cursor-pointer text-center">Compare with your photo</summary>
+            <img src={scanPhoto} alt="Your board photo, straightened" className="w-full rounded-xl mt-2" />
+          </details>
+        )}
       </div>
 
       <div className="px-3 pb-4 space-y-3 max-w-[500px] mx-auto w-full">
@@ -149,7 +197,7 @@ const BoardBuilder: React.FC = () => {
         </p>
 
         <div className="flex justify-center gap-2 flex-wrap">
-          <button className={`${btn} bg-secondary text-secondary-foreground`} onClick={() => { setRobots(randomizeRobotPositions(board)); setResult(null); }}>
+          <button className={`${btn} bg-secondary text-secondary-foreground`} onClick={() => { setRobots(randomizeRobotPositions(board)); setUnsureRobots([]); setResult(null); }}>
             <Shuffle className="w-4 h-4" /> Random robots
           </button>
           <button className={`${btn} bg-secondary text-secondary-foreground`} disabled={!target || solving} onClick={handleSolve}>
@@ -176,17 +224,10 @@ const BoardBuilder: React.FC = () => {
           </div>
         )}
       </div>
+      {scanFile && <BoardScanner file={scanFile} tiles={tiles} onRead={handleReading} onCancel={() => setScanFile(null)} />}
     </div>
   );
 };
 
 export default BoardBuilder;
 
-async function shrinkImage(file: File, max = 1600): Promise<string> {
-  const bmp = await createImageBitmap(file);
-  const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
-  const c = document.createElement('canvas');
-  c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
-  c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height);
-  return c.toDataURL('image/jpeg', 0.85);
-}
