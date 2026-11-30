@@ -26,6 +26,9 @@ const ROBOT_DARK: Record<RobotColor, string> = {
   yellow: 'hsl(40, 85%, 35%)', black: 'hsl(0, 0%, 12%)',
 };
 const WALL = 'hsl(38, 45%, 82%)';
+/** Outline and move-hint colour: the black robot gets a light one so it shows up on the dark board. */
+const ROBOT_EDGE = (c: RobotColor) => (c === 'black' ? 'hsl(0, 0%, 78%)' : ROBOT_DARK[c]);
+const ROBOT_HINT = (c: RobotColor) => (c === 'black' ? 'hsl(0, 0%, 85%)' : ROBOT_HSL[c]);
 
 function TargetIcon({ symbol, color, r = 0.2 }: { symbol: TargetSymbol | 'vortex'; color: string; r?: number }) {
   const p = { fill: color, fillOpacity: 0.35, stroke: color, strokeWidth: 0.05, strokeLinejoin: 'round' as const };
@@ -179,8 +182,8 @@ const BoardRenderer: React.FC<BoardRendererProps> = ({
         {paths.map(({ d, to, points }) => (
           <g key={d} pointerEvents="none">
             <polyline points={points} fill="none"
-              stroke={ROBOT_HSL[selectedRobot!]} strokeWidth={0.08} strokeDasharray="0.15 0.15" strokeLinecap="round" strokeLinejoin="round" opacity={0.55} />
-            <circle cx={to.x + 0.5} cy={to.y + 0.5} r={0.22} fill="none" stroke={ROBOT_HSL[selectedRobot!]} strokeWidth={0.06} opacity={0.8} />
+              stroke={ROBOT_HINT(selectedRobot!)} strokeWidth={0.08} strokeDasharray="0.15 0.15" strokeLinecap="round" strokeLinejoin="round" opacity={0.55} />
+            <circle cx={to.x + 0.5} cy={to.y + 0.5} r={0.22} fill="none" stroke={ROBOT_HINT(selectedRobot!)} strokeWidth={0.06} opacity={0.8} />
           </g>
         ))}
 
@@ -198,7 +201,7 @@ const BoardRenderer: React.FC<BoardRendererProps> = ({
                   <animate attributeName="r" values="0.42;0.49;0.42" dur="1.4s" repeatCount="indefinite" />
                 </circle>
               )}
-              <circle r={0.34} fill={`url(#rb-${robot.color})`} stroke={sel ? 'white' : ROBOT_DARK[robot.color]} strokeWidth={sel ? 0.07 : 0.04} />
+              <circle r={0.34} fill={`url(#rb-${robot.color})`} stroke={sel ? 'white' : ROBOT_EDGE(robot.color)} strokeWidth={sel ? 0.07 : 0.04} />
               <circle cx={-0.1} cy={-0.12} r={0.07} fill="white" opacity={0.7} />
               {flaggedRobots?.includes(robot.color) && (
                 <g pointerEvents="none">

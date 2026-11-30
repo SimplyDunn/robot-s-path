@@ -1,21 +1,24 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Camera, Check, Lightbulb, Play, Shuffle, X } from 'lucide-react';
+import { ArrowLeft, Camera, Check, Lightbulb, Play, Shuffle } from 'lucide-react';
 import BoardRenderer from '@/components/game/BoardRenderer';
 import BoardScanner from '@/components/game/BoardScanner';
 import type { BoardReading } from '@/engine/vision/recognize';
 import { DEFAULT_TILES } from '@/engine/defaultTiles';
 import { assembleBoard, hasFullTargetSet } from '@/engine/boardAssembly';
-import { loadTileLibrary } from '@/engine/persistence';
+import { loadRules, loadSettings, loadTileLibrary, saveSettings } from '@/engine/persistence';
 import { randomizeRobotPositions } from '@/engine/sampleData';
 import { solveAsync, describeResult } from '@/engine/solver';
-import { DIR_NAMES, ROBOT_COLORS } from '@/engine/types';
+import { DIR_NAMES, robotColorsFor } from '@/engine/types';
 import type { ActiveTarget, Robot, RobotColor, SolverResult, TileSide } from '@/engine/types';
 
 const SLOT_NAMES = ['Top left', 'Top right', 'Bottom right', 'Bottom left'];
 const HSL: Record<string, string> = {
-  red: 'hsl(0, 85%, 55%)', blue: 'hsl(220, 85%, 55%)', green: 'hsl(145, 70%, 45%)', yellow: 'hsl(45, 95%, 55%)', black: 'hsl(0, 0%, 35%)',
+  red: 'hsl(0, 85%, 55%)', blue: 'hsl(220, 85%, 55%)', green: 'hsl(145, 70%, 45%)', yellow: 'hsl(45, 95%, 55%)',
+  black: 'hsl(0, 0%, 12%)',
 };
+/** Text colour for a robot's name; black text would vanish on the dark card. */
+const textColour = (c: RobotColor) => (c === 'black' ? 'hsl(0, 0%, 72%)' : HSL[c]);
 
 const BoardBuilder: React.FC = () => {
   const navigate = useNavigate();
@@ -27,7 +30,9 @@ const BoardBuilder: React.FC = () => {
   const [slots, setSlots] = useState<string[]>(() => ['1B', '2B', '3B', '4B']);
   const chosen = slots.map(id => tiles.find(t => t.id === id)).filter(Boolean) as TileSide[];
   const board = useMemo(() => assembleBoard(chosen), [slots.join()]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [robots, setRobots] = useState<Robot[]>(() => randomizeRobotPositions(board));
+  const [rules, setRules] = useState(loadRules);
+  const colours = robotColorsFor(rules.includeBlackRobot);
+  const [robots, setRobots] = useState<Robot[]>(() => randomizeRobotPositions(board, rules.includeBlackRobot));
   // Swapping in a side with diagonals can leave a robot standing on one; move it off.
   useEffect(() => {
     const onDiagonal = (r: Robot) => board.barriers.some(b => b.x === r.position.x && b.y === r.position.y);
@@ -53,22 +58,29 @@ const BoardBuilder: React.FC = () => {
     setScanFile(null);
     setScanPhoto(photo);
     setSlots(reading.slots.map(s => s.tile.id));
-    const nextRobots: Robot[] = robots.map(r => {
+    let nextRobots: Robot[] = robots.map(r => {
       const seen = reading.robots.find(x => x.color === r.color)?.position;
       return seen ? { ...r, position: seen } : r;
     });
-    // The black robot is optional: it is on the board only when the photo shows one.
-    const coloured = nextRobots.filter(r => r.color !== 'black');
-    setRobots(reading.black ? [...coloured, { color: 'black', position: reading.black.position }] : coloured);
+    // A black robot in the photo puts it in play, where the photo shows it.
+    if (reading.black) {
+      nextRobots = [...nextRobots.filter(r => r.color !== 'black'), { color: 'black', position: reading.black.position }];
+      if (!rules.includeBlackRobot) {
+        saveSettings({ ...loadSettings(), includeBlackRobot: true });
+        setRules({ ...rules, includeBlackRobot: true });
+      }
+    }
+    setRobots(nextRobots);
     setTarget(null); setResult(null);
     const robotsToCheck: RobotColor[] = reading.robots.filter(r => !r.sure).map(r => r.color);
-    if (reading.black && !reading.black.sure) robotsToCheck.push('black');
+    // Black is in play but the photo didn't clearly show it (or not for certain): ask where it is.
+    if (nextRobots.some(r => r.color === 'black') && !reading.black?.sure) robotsToCheck.push('black');
     const slotsToCheck = reading.slots.flatMap((s, i) => (s.sure ? [] : [i]));
     setUnsureRobots(robotsToCheck);
     setUnsureSlots(slotsToCheck);
     setPlacing(robotsToCheck[0] ?? 'target');
-    if (reading.allSure) {
-      setScanMsg(`Read ${reading.slots.map(s => s.tile.name).join(', ')} and ${reading.black ? 'all five' : 'all four'} robots. Tap the target symbol.`);
+    if (robotsToCheck.length === 0 && slotsToCheck.length === 0) {
+      setScanMsg(`Read ${reading.slots.map(s => s.tile.name).join(', ')} and all ${nextRobots.length} robots. Tap the target symbol.`);
     } else {
       const parts: string[] = [];
       if (slotsToCheck.length) parts.push(`check the ${slotsToCheck.map(i => SLOT_NAMES[i].toLowerCase()).join(', ')} board side${slotsToCheck.length > 1 ? 's' : ''} (highlighted)`);
@@ -107,9 +119,7 @@ const BoardBuilder: React.FC = () => {
     if ((x === 7 || x === 8) && (y === 7 || y === 8)) return;
     if (robots.some(r => r.position.x === x && r.position.y === y)) return;
     if (board.barriers.some(b => b.x === x && b.y === y)) return; // robots never stop on a diagonal
-    setRobots(prev => (prev.some(r => r.color === placing)
-      ? prev.map(r => (r.color === placing ? { ...r, position: { x, y } } : r))
-      : [...prev, { color: placing, position: { x, y } }]));
+    setRobots(prev => prev.map(r => (r.color === placing ? { ...r, position: { x, y } } : r)));
     if (unsureRobots.length) {
       // After a scan, step through only the robots that still need checking.
       const rest = unsureRobots.filter(c => c !== placing);
@@ -117,14 +127,14 @@ const BoardBuilder: React.FC = () => {
       setPlacing(rest[0] ?? 'target');
       return;
     }
-    const next = placing === 'black' ? undefined : ROBOT_COLORS[ROBOT_COLORS.indexOf(placing) + 1];
+    const next = colours[colours.indexOf(placing) + 1];
     setPlacing(next ?? 'target');
   };
 
   const handleSolve = async () => {
     if (!target) return;
     setSolving(true);
-    setResult(await solveAsync(board, robots, target, { includeBlackRobot: false, includeDiagonalBarriers: false, requireRicochet: true }));
+    setResult(await solveAsync(board, robots, target, rules));
     setSolving(false);
   };
 
@@ -139,13 +149,26 @@ const BoardBuilder: React.FC = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const hasBlack = robots.some(r => r.color === 'black');
-  const removeBlack = () => {
-    setRobots(prev => prev.filter(r => r.color !== 'black'));
-    setUnsureRobots(prev => prev.filter(c => c !== 'black'));
-    if (placing === 'black') setPlacing('target');
+  // Physical sets differ: let the player add or remove the black robot right here.
+  const toggleBlack = () => {
+    const on = !rules.includeBlackRobot;
+    saveSettings({ ...loadSettings(), includeBlackRobot: on });
+    setRules({ ...rules, includeBlackRobot: on });
     setResult(null);
+    if (on) {
+      const taken = new Set(robots.map(r => `${r.position.x},${r.position.y}`));
+      const free = Array.from({ length: 256 }, (_, i) => ({ x: i % 16, y: Math.floor(i / 16) }))
+        .filter(p => !taken.has(`${p.x},${p.y}`) && !((p.x === 7 || p.x === 8) && (p.y === 7 || p.y === 8))
+          && !board.barriers.some(b => b.x === p.x && b.y === p.y));
+      setRobots([...robots, { color: 'black', position: free[Math.floor(Math.random() * free.length)] }]);
+      setPlacing('black');
+    } else {
+      setRobots(robots.filter(r => r.color !== 'black'));
+      setUnsureRobots(prev => prev.filter(c => c !== 'black'));
+      if (placing === 'black') setPlacing('target');
+    }
   };
+
   const duplicatePiece = new Set(slots.map(pieceOf)).size < 4;
   const btn = 'flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-semibold active:scale-95 transition-all disabled:opacity-40';
 
@@ -216,9 +239,9 @@ const BoardBuilder: React.FC = () => {
       <div className="px-3 pb-4 space-y-3 max-w-[500px] mx-auto w-full">
         <div className="flex items-center justify-center gap-2 flex-wrap">
           <span className="text-xs text-muted-foreground">Tap board to place:</span>
-          {[...ROBOT_COLORS, 'black' as const].map(c => (
+          {colours.map(c => (
             <button key={c} onClick={() => setPlacing(c)} aria-label={`Place ${c} robot`}
-              className={`w-9 h-9 rounded-full border-2 ${placing === c ? 'border-foreground scale-110' : 'border-transparent'}`}
+              className={`w-9 h-9 rounded-full border-2 ${placing === c ? 'border-foreground scale-110' : c === 'black' ? 'border-muted-foreground/60' : 'border-transparent'}`}
               style={{ background: HSL[c] }} />
           ))}
           <button onClick={() => setPlacing('target')}
@@ -226,18 +249,15 @@ const BoardBuilder: React.FC = () => {
             Target
           </button>
         </div>
+        <button onClick={toggleBlack} className="mx-auto block text-xs text-muted-foreground underline">
+          {rules.includeBlackRobot ? 'Remove the black robot (my set has no black robot)' : 'Add the black robot'}
+        </button>
         <p className="text-xs text-center text-muted-foreground">
-          {placing === 'target' ? (target ? 'Target chosen. Tap another symbol to change it.' : 'Tap a symbol on the board to choose the target.')
-            : placing === 'black' && !hasBlack ? 'Playing with the black robot? Tap where it is.' : `Tap where the ${placing} robot is.`}
+          {placing === 'target' ? (target ? 'Target chosen. Tap another symbol to change it.' : 'Tap a symbol on the board to choose the target.') : `Tap where the ${placing} robot is.`}
         </p>
-        {hasBlack && (
-          <button onClick={removeBlack} className="mx-auto flex items-center gap-1 text-xs text-muted-foreground underline">
-            <X className="w-3 h-3" /> Remove the black robot
-          </button>
-        )}
 
         <div className="flex justify-center gap-2 flex-wrap">
-          <button className={`${btn} bg-secondary text-secondary-foreground`} onClick={() => { setRobots(randomizeRobotPositions(board)); setUnsureRobots([]); setResult(null); if (placing === 'black') setPlacing('target'); }}>
+          <button className={`${btn} bg-secondary text-secondary-foreground`} onClick={() => { setRobots(randomizeRobotPositions(board, rules.includeBlackRobot)); setUnsureRobots([]); setResult(null); }}>
             <Shuffle className="w-4 h-4" /> Random robots
           </button>
           <button className={`${btn} bg-secondary text-secondary-foreground`} disabled={!target || solving} onClick={handleSolve}>
@@ -256,7 +276,7 @@ const BoardBuilder: React.FC = () => {
                 <p className="font-semibold text-foreground mb-1">Best: {result.solution.length} moves</p>
                 <ol className="list-decimal list-inside text-muted-foreground space-y-0.5">
                   {result.solution.map((m, i) => (
-                    <li key={i}><span style={{ color: HSL[m.robotColor] }} className="font-semibold capitalize">{m.robotColor}</span> {DIR_NAMES[m.direction]}</li>
+                    <li key={i}><span style={{ color: textColour(m.robotColor) }} className="font-semibold capitalize">{m.robotColor}</span> {DIR_NAMES[m.direction]}</li>
                   ))}
                 </ol>
                 <button onClick={nextRound} className={`${btn} bg-primary text-primary-foreground mt-3 w-full`}>

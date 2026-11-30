@@ -21,7 +21,17 @@ export type SetType = 'main' | 'custom';
 export type Corner = 'tl' | 'tr' | 'br' | 'bl';
 export type DiagonalDirection = '/' | '\\';
 
+/** The four coloured robots. Each has its own targets on the board. */
 export const ROBOT_COLORS: RobotColor[] = ['red', 'blue', 'green', 'yellow'];
+/**
+ * Every robot piece, including the optional black one. The black robot moves
+ * like the others and can block, but has no targets of its own: the only
+ * target it can win is the wild (vortex) one, which any robot may reach.
+ */
+export const ALL_ROBOT_COLORS: RobotColor[] = [...ROBOT_COLORS, 'black'];
+/** Robots in play, with or without the black robot. */
+export const robotColorsFor = (includeBlack: boolean): RobotColor[] =>
+  includeBlack ? ALL_ROBOT_COLORS : ROBOT_COLORS;
 export const TARGET_SYMBOLS: TargetSymbol[] = ['circle', 'triangle', 'square', 'diamond'];
 
 export interface Position {
