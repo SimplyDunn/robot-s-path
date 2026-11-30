@@ -3,6 +3,7 @@ import { DEFAULT_TILES } from '@/engine/defaultTiles';
 import { assembleBoard } from '@/engine/boardAssembly';
 import { rectify, type Corners } from '@/engine/vision/image';
 import { readBoard } from '@/engine/vision/recognize';
+import { findBoard } from '@/engine/vision/locate';
 import type { Robot, TileSide } from '@/engine/types';
 import { renderPhoto } from './syntheticPhoto';
 
@@ -81,6 +82,30 @@ describe('photo reading (no AI)', () => {
     });
     const wild = scan(truth, robots, { seed: 31, chip: { color: 'black', symbol: 'vortex' } });
     expect(wild.target).toMatchObject({ color: 'any', symbol: 'vortex' });
+  });
+
+  it('finds the board by itself, with no corners given', () => {
+    const truth = sides('1D', '3D', '2C', '4C');
+    const robots = robotsAt([[1, 1], [12, 1], [13, 12], [2, 10]]);
+    const shots: Parameters<typeof renderPhoto>[2][] = [
+      { seed: 51 },
+      { seed: 52, warm: true, noise: 20 },
+      { seed: 53, width: 1000, height: 1300, corners: [{ x: 210, y: 330 }, { x: 800, y: 260 }, { x: 900, y: 930 }, { x: 150, y: 960 }] },
+    ];
+    for (const opts of shots) {
+      const { img, corners } = renderPhoto(assembleBoard(truth), robots, opts);
+      const found = findBoard(img, ALL)!;
+      expect(found.sure).toBe(true);
+      const cell = Math.hypot(corners[1].x - corners[0].x, corners[1].y - corners[0].y) / 16;
+      found.corners.forEach((p, i) => expect(Math.hypot(p.x - corners[i].x, p.y - corners[i].y) / cell).toBeLessThan(0.5));
+      expect(found.reading.slots.map(s => s.tile.id)).toEqual(truth.map(t => t.id));
+      expect(found.reading.robots.map(x => x.position)).toEqual(robots.map(x => x.position));
+    }
+  });
+
+  it('does not claim to have found a board in a photo without one', () => {
+    const { img } = renderPhoto(assembleBoard(sides('1B', '2B', '3B', '4B')), [], { seed: 54, corners: [{ x: 2000, y: 2000 }, { x: 2100, y: 2000 }, { x: 2100, y: 2100 }, { x: 2000, y: 2100 }] });
+    expect(findBoard(img, ALL)?.sure ?? false).toBe(false);
   });
 
   it('reads no target when the centre is empty', () => {

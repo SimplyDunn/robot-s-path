@@ -22,11 +22,12 @@ src/engine/
   defaultTiles.ts   all 16 board sides (8 two-faced pieces) transcribed from photos (orientation as photographed); ids are <target set 1-4><letter>
   boardAssembly.ts  rotate sides, assemble 16×16 board, random pick (one side per piece, full target set)
   vision/image.ts   perspective warp of the board photo into a straight 16×16 grid, plus a small automatic nudge onto the printed grid lines
+  vision/locate.ts  find the board's four corners by itself (busy-area blob, snap to the dark rim, confirm by reading)
   vision/recognize.ts  read colour per square + wall lines, pick the known sides that fit, find robots (and the optional black one), read the target chip on the centre block, flag doubts
   sampleData.ts     random robots/targets, createRandomBoard()
   persistence.ts    localStorage helpers
 src/components/game/BoardRenderer.tsx   SVG board, move previews, tap/drag input
-src/components/game/BoardScanner.tsx    photo step: drag four corner dots, live grid preview, read on device
+src/components/game/BoardScanner.tsx    photo step: finds the board itself; falls back to four draggable corner dots with a live grid preview
 ```
 
 Rules that must hold:
