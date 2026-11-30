@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { ArrowLeft, RotateCcw, Undo2, Shuffle, Eye, Lightbulb, Trophy, LayoutGrid } from 'lucide-react';
 import BoardRenderer from '@/components/game/BoardRenderer';
@@ -28,6 +28,11 @@ const PlayMode: React.FC = () => {
   const [showSolution, setShowSolution] = useState(false);
   const [solutionStep, setSolutionStep] = useState(0);
 
+  // Each reset, new target or new board starts a new attempt. A solver answer that
+  // arrives for an earlier attempt is dropped instead of showing up on the wrong puzzle.
+  const attempt = useRef(0);
+  const newAttempt = useCallback(() => { attempt.current++; setChecking(false); setSolving(false); }, []);
+
   // Check win condition
   useEffect(() => {
     if (!activeTarget || solved) return;
@@ -35,10 +40,13 @@ const PlayMode: React.FC = () => {
       setSolved(true);
       // Compare with the best computer path from this round's start
       if (!showSolution) {
+        const mine = attempt.current;
         setChecking(true);
         solveAsync(board, initialRobots, activeTarget, {
           includeBlackRobot: false, includeDiagonalBarriers: false, requireRicochet: true,
-        }).then(res => { setOptimal(res); setChecking(false); });
+        }).then(res => { if (attempt.current === mine) setOptimal(res); })
+          .catch(() => { /* the comparison is optional */ })
+          .finally(() => { if (attempt.current === mine) setChecking(false); });
       }
     }
   }, [robots, activeTarget, moveHistory, solved, showSolution, board, initialRobots]);
@@ -49,6 +57,7 @@ const PlayMode: React.FC = () => {
   // Same board, robots stay where they landed, new unfound target
   const handleNextTarget = useCallback(() => {
     if (!activeTarget) return;
+    newAttempt();
     const found = [...foundTargets, targetKey(activeTarget)];
     const remaining = board.targets.filter(t => !found.includes(`${t.x},${t.y}`));
     if (remaining.length === 0) return;
@@ -65,7 +74,7 @@ const PlayMode: React.FC = () => {
     setSolverResult(null);
     setShowSolution(false);
     setOptimal(null);
-  }, [activeTarget, foundTargets, board, robots]);
+  }, [activeTarget, foundTargets, board, robots, newAttempt]);
 
   const handleMove = useCallback((direction: Direction, color?: RobotColor) => {
     const mover = color ?? selectedRobot;
@@ -95,15 +104,17 @@ const PlayMode: React.FC = () => {
   }, [moveHistory]);
 
   const handleReset = useCallback(() => {
+    newAttempt();
     setRobots(initialRobots.map(r => ({ ...r, position: { ...r.position } })));
     setMoveHistory([]);
     setSolved(false);
     setSolverResult(null);
     setShowSolution(false);
     setOptimal(null);
-  }, [initialRobots]);
+  }, [initialRobots, newAttempt]);
 
   const handleScramble = useCallback(() => {
+    newAttempt();
     const newRobots = randomizeRobotPositions(board);
     setRobots(newRobots);
     setInitialRobots(newRobots.map(r => ({ ...r, position: { ...r.position } })));
@@ -114,9 +125,10 @@ const PlayMode: React.FC = () => {
     setShowSolution(false);
     setOptimal(null);
     setFoundTargets([]);
-  }, [board]);
+  }, [board, newAttempt]);
 
   const handleNewBoard = useCallback(() => {
+    newAttempt();
     const b = createRandomBoard();
     setBoard(b);
     const newRobots = randomizeRobotPositions(b);
@@ -129,10 +141,11 @@ const PlayMode: React.FC = () => {
     setShowSolution(false);
     setOptimal(null);
     setFoundTargets([]);
-  }, []);
+  }, [newAttempt]);
 
   const handleSolve = useCallback(async () => {
     if (!activeTarget || solving) return;
+    const mine = attempt.current;
     setSolving(true);
     try {
       const result = await solveAsync(board, initialRobots, activeTarget, {
@@ -140,9 +153,9 @@ const PlayMode: React.FC = () => {
         includeDiagonalBarriers: false,
         requireRicochet: true,
       });
-      setSolverResult(result);
+      if (attempt.current === mine) setSolverResult(result);
     } finally {
-      setSolving(false);
+      if (attempt.current === mine) setSolving(false);
     }
   }, [board, initialRobots, activeTarget, solving]);
 
