@@ -131,10 +131,8 @@ export function randomizeRobotPositions(board: Board, includeBlack = false): Rob
       occupied.add(`${cx},${cy}`);
     }
   }
-  // Block target positions
-  for (const t of board.targets) {
-    // Don't block targets, robots can be on them
-  }
+  // Official setup: robots start on squares without a target symbol.
+  for (const t of board.targets) occupied.add(`${t.x},${t.y}`);
 
   const robots: Robot[] = [];
   const colors = robotColorsFor(includeBlack);

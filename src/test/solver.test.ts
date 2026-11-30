@@ -106,3 +106,17 @@ describe('black robot', () => {
     expect(end.find(x => x.color === 'red')!.position).toEqual({ x: 15, y: 15 });
   });
 });
+
+describe('random setup', () => {
+  it('never starts a robot on a target square, black robot included', async () => {
+    const { randomizeRobotPositions } = await import('@/engine/sampleData');
+    const board = createSampleBoard();
+    for (let i = 0; i < 200; i++) {
+      const robots = randomizeRobotPositions(board, true);
+      expect(robots).toHaveLength(5);
+      for (const r of robots) {
+        expect(board.targets.some(t => t.x === r.position.x && t.y === r.position.y)).toBe(false);
+      }
+    }
+  });
+});
