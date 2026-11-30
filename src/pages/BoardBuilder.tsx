@@ -112,6 +112,17 @@ const BoardBuilder: React.FC = () => {
     setSolving(false);
   };
 
+  // Like the real game: robots stay where the solution left them, then a new target is chosen.
+  const nextRound = () => {
+    if (!result) return;
+    setRobots(prev => prev.map(r => {
+      const last = [...result.solution].reverse().find(m => m.robotColor === r.color);
+      return last ? { ...r, position: { ...last.to } } : r;
+    }));
+    setTarget(null); setResult(null); setPlacing('target');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const duplicatePiece = new Set(slots.map(pieceOf)).size < 4;
   const btn = 'flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-semibold active:scale-95 transition-all disabled:opacity-40';
 
@@ -219,6 +230,9 @@ const BoardBuilder: React.FC = () => {
                     <li key={i}><span style={{ color: HSL[m.robotColor] }} className="font-semibold capitalize">{m.robotColor}</span> {DIR_NAMES[m.direction]}</li>
                   ))}
                 </ol>
+                <button onClick={nextRound} className={`${btn} bg-primary text-primary-foreground mt-3 w-full`}>
+                  Next round: move robots there, pick a new target
+                </button>
               </>
             ) : <p className="text-muted-foreground">No solution found.</p>}
           </div>

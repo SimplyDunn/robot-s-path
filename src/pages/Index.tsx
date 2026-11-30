@@ -1,12 +1,12 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Gamepad2, Puzzle, Wrench, BookOpen, Settings, Zap, Grid3X3,
+  Gamepad2, Puzzle, Wrench, BookOpen, Settings, Zap, Camera,
 } from 'lucide-react';
 
 const menuItems = [
-  { icon: Zap, label: 'Quick Random Puzzle', path: '/play', accent: 'primary' },
-  { icon: Grid3X3, label: 'Build Official Board', path: '/board-builder', accent: 'secondary' },
+  { icon: Camera, label: 'Scan or Set Up a Real Board', path: '/board-builder', accent: 'primary' },
+  { icon: Zap, label: 'Quick Random Puzzle', path: '/play', accent: 'secondary' },
   { icon: Wrench, label: 'Custom Board Editor', path: '/tile-editor', accent: 'secondary' },
   { icon: Puzzle, label: 'Solver Lab', path: '/solver', accent: 'secondary' },
   { icon: BookOpen, label: 'Tile Library', path: '/library', accent: 'secondary' },
