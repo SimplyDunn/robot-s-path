@@ -1,4 +1,4 @@
-import type { TileSide, GameSettings } from './types';
+import type { TileSide, GameSettings, RulesProfile } from './types';
 
 const KEYS = {
   TILE_LIBRARY: 'rr_tile_library',
@@ -20,14 +20,30 @@ export function saveSettings(settings: GameSettings): void {
   localStorage.setItem(KEYS.SETTINGS, JSON.stringify(settings));
 }
 
+export const DEFAULT_SETTINGS: GameSettings = {
+  includeBlackRobot: true,
+  includeDiagonalBarriers: false,
+  requireRicochet: true,
+  haptics: true,
+  showTimer: true,
+};
+
 export function loadSettings(): GameSettings {
-  const data = localStorage.getItem(KEYS.SETTINGS);
-  return data ? JSON.parse(data) : {
-    includeBlackRobot: false,
-    includeDiagonalBarriers: false,
-    requireRicochet: true,
-    haptics: true,
-    showTimer: true,
+  try {
+    const data = localStorage.getItem(KEYS.SETTINGS);
+    return { ...DEFAULT_SETTINGS, ...(data ? JSON.parse(data) : {}) };
+  } catch {
+    return { ...DEFAULT_SETTINGS };
+  }
+}
+
+/** Rules the solver should play by, from the saved settings. */
+export function loadRules(): RulesProfile {
+  const s = loadSettings();
+  return {
+    includeBlackRobot: s.includeBlackRobot,
+    includeDiagonalBarriers: s.includeDiagonalBarriers,
+    requireRicochet: s.requireRicochet,
   };
 }
 

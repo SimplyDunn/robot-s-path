@@ -17,12 +17,12 @@ Play Ricochet Robots on your phone, build boards from the real game pieces, scan
 ```text
 src/engine/
   types.ts          board, tile, robot, target types (walls are a N/E/S/W bitmask per cell)
-  movement.ts       sliding moves, goal check
+  movement.ts       sliding moves (coloured diagonals bend the path), goal check
   solver.ts         IDA* exact solver with transposition table
-  defaultTiles.ts   official sides 1B–4B, transcribed from a photo (orientation as photographed)
+  defaultTiles.ts   13 board sides transcribed from photos (orientation as photographed); ids are <target set 1-4><letter>
   boardAssembly.ts  rotate sides, assemble 16×16 board, random pick (one side per piece, full target set)
-  vision/image.ts   perspective warp of the board photo into a straight 16×16 grid
-  vision/recognize.ts  read colour per square + wall lines, pick the known sides that fit, find robots, flag doubts
+  vision/image.ts   perspective warp of the board photo into a straight 16×16 grid, plus a small automatic nudge onto the printed grid lines
+  vision/recognize.ts  read colour per square + wall lines, pick the known sides that fit, find robots (and the optional black one), flag doubts
   sampleData.ts     random robots/targets, createRandomBoard()
   persistence.ts    localStorage helpers
 src/components/game/BoardRenderer.tsx   SVG board, move previews, tap/drag input
@@ -33,7 +33,9 @@ Rules that must hold:
 - A random board uses four different physical pieces (`pieceId`) and must contain all 16 colour/symbol targets plus the vortex.
 - Each side stores its `recessedCorner` (corner touching the centre); assembly rotates it into place.
 - Photo scanning runs entirely in the browser. It never reads walls from scratch: it scores every known side in every quadrant (orientation is fixed by the centre corner) and picks the best set, one side per piece. A quadrant or robot it isn't confident about is flagged for the player to confirm.
-- Scanning can only recognise sides that exist in `defaultTiles.ts` (or the custom tile library). Add the "A" sides before scanning boards that use them.
+- Scanning can only recognise sides that exist in `defaultTiles.ts` (or the custom tile library). The header comment there lists which faces are still missing or unconfirmed.
+- Coloured diagonals turn a robot of another colour by 90 degrees; a robot of the same colour passes through. Robots never start or stop on a diagonal.
+- The black robot is optional: Board Builder adds it when a photo shows one, or when the player places it.
 
 ## Backend
 

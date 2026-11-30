@@ -1,7 +1,7 @@
 import React, { useMemo, useRef } from 'react';
 import type { Board, Robot, ActiveTarget, RobotColor, TargetSymbol, Direction } from '@/engine/types';
 import { WALL_N, WALL_E, WALL_S, WALL_W } from '@/engine/types';
-import { computeSlide } from '@/engine/movement';
+import { computePath } from '@/engine/movement';
 
 interface BoardRendererProps {
   board: Board;
@@ -26,6 +26,9 @@ const ROBOT_DARK: Record<RobotColor, string> = {
   yellow: 'hsl(40, 85%, 35%)', black: 'hsl(0, 0%, 12%)',
 };
 const WALL = 'hsl(38, 45%, 82%)';
+/** Outline and move-hint colour: the black robot gets a light one so it shows up on the dark board. */
+const ROBOT_EDGE = (c: RobotColor) => (c === 'black' ? 'hsl(0, 0%, 78%)' : ROBOT_DARK[c]);
+const ROBOT_HINT = (c: RobotColor) => (c === 'black' ? 'hsl(0, 0%, 85%)' : ROBOT_HSL[c]);
 
 function TargetIcon({ symbol, color, r = 0.2 }: { symbol: TargetSymbol | 'vortex'; color: string; r?: number }) {
   const p = { fill: color, fillOpacity: 0.35, stroke: color, strokeWidth: 0.05, strokeLinejoin: 'round' as const };
@@ -66,16 +69,19 @@ const BoardRenderer: React.FC<BoardRendererProps> = ({
     return out;
   }, [board.cells]);
 
-  // Where the selected robot would end up in each direction
+  // Where the selected robot would end up in each direction (the path bends at diagonals)
   const paths = useMemo(() => {
     if (!selectedRobot || !onDirection) return [];
     const i = robots.findIndex(r => r.color === selectedRobot);
     if (i < 0) return [];
     const from = robots[i].position;
     return ([0, 1, 2, 3] as Direction[])
-      .map(d => ({ d, to: computeSlide(board, robots, i, d) }))
-      .filter(p => p.to.x !== from.x || p.to.y !== from.y)
-      .map(p => ({ ...p, from }));
+      .map(d => ({ d, cells: computePath(board, robots, i, d) }))
+      .filter(p => p.cells.length > 0)
+      .map(p => ({
+        d: p.d, to: p.cells[p.cells.length - 1],
+        points: [from, ...p.cells].map(c => `${c.x + 0.5},${c.y + 0.5}`).join(' '),
+      }));
   }, [selectedRobot, robots, board, onDirection]);
 
   const toCell = (cx: number, cy: number) => {
@@ -163,12 +169,21 @@ const BoardRenderer: React.FC<BoardRendererProps> = ({
           );
         })}
 
+        {/* Coloured diagonals: robots of another colour bounce off, the matching colour passes through */}
+        {board.barriers?.map(b => {
+          const up = b.direction === '/';
+          return (
+            <line key={`d${b.x}-${b.y}`} x1={b.x + 0.14} y1={b.y + (up ? 0.86 : 0.14)} x2={b.x + 0.86} y2={b.y + (up ? 0.14 : 0.86)}
+              stroke={ROBOT_HSL[b.color]} strokeWidth={0.16} strokeLinecap="round" opacity={0.9} pointerEvents="none" />
+          );
+        })}
+
         {/* Possible moves for the selected robot */}
-        {paths.map(({ d, from, to }) => (
+        {paths.map(({ d, to, points }) => (
           <g key={d} pointerEvents="none">
-            <line x1={from.x + 0.5} y1={from.y + 0.5} x2={to.x + 0.5} y2={to.y + 0.5}
-              stroke={ROBOT_HSL[selectedRobot!]} strokeWidth={0.08} strokeDasharray="0.15 0.15" strokeLinecap="round" opacity={0.55} />
-            <circle cx={to.x + 0.5} cy={to.y + 0.5} r={0.22} fill="none" stroke={ROBOT_HSL[selectedRobot!]} strokeWidth={0.06} opacity={0.8} />
+            <polyline points={points} fill="none"
+              stroke={ROBOT_HINT(selectedRobot!)} strokeWidth={0.08} strokeDasharray="0.15 0.15" strokeLinecap="round" strokeLinejoin="round" opacity={0.55} />
+            <circle cx={to.x + 0.5} cy={to.y + 0.5} r={0.22} fill="none" stroke={ROBOT_HINT(selectedRobot!)} strokeWidth={0.06} opacity={0.8} />
           </g>
         ))}
 
@@ -186,7 +201,7 @@ const BoardRenderer: React.FC<BoardRendererProps> = ({
                   <animate attributeName="r" values="0.42;0.49;0.42" dur="1.4s" repeatCount="indefinite" />
                 </circle>
               )}
-              <circle r={0.34} fill={`url(#rb-${robot.color})`} stroke={sel ? 'white' : ROBOT_DARK[robot.color]} strokeWidth={sel ? 0.07 : 0.04} />
+              <circle r={0.34} fill={`url(#rb-${robot.color})`} stroke={sel ? 'white' : ROBOT_EDGE(robot.color)} strokeWidth={sel ? 0.07 : 0.04} />
               <circle cx={-0.1} cy={-0.12} r={0.07} fill="white" opacity={0.7} />
               {flaggedRobots?.includes(robot.color) && (
                 <g pointerEvents="none">

@@ -3,7 +3,7 @@ import { assembleBoard, pickRandomQuadrants } from './boardAssembly';
 import { loadTileLibrary } from './persistence';
 import {
   type Board, type Target, type Robot,
-  WALL_N, WALL_E, WALL_S, WALL_W,
+  WALL_N, WALL_E, WALL_S, WALL_W, robotColorsFor,
 } from './types';
 
 export function createSampleBoard(): Board {
@@ -111,16 +111,19 @@ function addWall(cells: number[][], x: number, y: number, side: 'n' | 'e' | 's' 
   }
 }
 
-export function createDefaultRobots(): Robot[] {
-  return [
+export function createDefaultRobots(includeBlack = false): Robot[] {
+  const robots: Robot[] = [
     { color: 'red', position: { x: 0, y: 0 } },
     { color: 'blue', position: { x: 15, y: 0 } },
     { color: 'green', position: { x: 0, y: 15 } },
     { color: 'yellow', position: { x: 15, y: 15 } },
   ];
+  if (includeBlack) robots.push({ color: 'black', position: { x: 7, y: 0 } });
+  return robots;
 }
 
-export function randomizeRobotPositions(board: Board): Robot[] {
+/** Random robot squares. `includeBlack` adds the black robot as a fifth piece. */
+export function randomizeRobotPositions(board: Board, includeBlack = false): Robot[] {
   const occupied = new Set<string>();
   // Block center
   for (let cy = 7; cy <= 8; cy++) {
@@ -128,13 +131,13 @@ export function randomizeRobotPositions(board: Board): Robot[] {
       occupied.add(`${cx},${cy}`);
     }
   }
-  // Block target positions
-  for (const t of board.targets) {
-    // Don't block targets, robots can be on them
-  }
+  // Robots never start on a diagonal (they can't come to rest there by sliding alone)
+  for (const b of board.barriers ?? []) occupied.add(`${b.x},${b.y}`);
+  // Official setup: robots start on squares without a target symbol.
+  for (const t of board.targets) occupied.add(`${t.x},${t.y}`);
 
   const robots: Robot[] = [];
-  const colors: Array<'red' | 'blue' | 'green' | 'yellow'> = ['red', 'blue', 'green', 'yellow'];
+  const colors = robotColorsFor(includeBlack);
 
   for (const color of colors) {
     let x: number, y: number;

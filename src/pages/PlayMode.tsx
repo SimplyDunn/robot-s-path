@@ -7,13 +7,15 @@ import GameHeader from '@/components/game/GameHeader';
 import { createRandomBoard, randomizeRobotPositions, pickRandomTarget } from '@/engine/sampleData';
 import { applyMove, isGoalReached } from '@/engine/movement';
 import { solveAsync, describeResult } from '@/engine/solver';
+import { loadRules } from '@/engine/persistence';
 import type { Board, Robot, ActiveTarget, RobotColor, Direction, Move, SolverResult } from '@/engine/types';
 
 const PlayMode: React.FC = () => {
   const navigate = useNavigate();
   const preset = useLocation().state as { board: Board; robots: Robot[]; target: ActiveTarget } | null;
+  const [rules] = useState(loadRules);
   const [board, setBoard] = useState<Board>(() => preset?.board ?? createRandomBoard());
-  const [robots, setRobots] = useState<Robot[]>(() => preset?.robots ?? randomizeRobotPositions(board));
+  const [robots, setRobots] = useState<Robot[]>(() => preset?.robots ?? randomizeRobotPositions(board, rules.includeBlackRobot));
   const [initialRobots, setInitialRobots] = useState<Robot[]>(() => robots.map(r => ({ ...r, position: { ...r.position } })));
   const [activeTarget, setActiveTarget] = useState<ActiveTarget | null>(() => preset?.target ?? pickRandomTarget(board));
   const [foundTargets, setFoundTargets] = useState<string[]>([]);
@@ -42,14 +44,12 @@ const PlayMode: React.FC = () => {
       if (!showSolution) {
         const mine = attempt.current;
         setChecking(true);
-        solveAsync(board, initialRobots, activeTarget, {
-          includeBlackRobot: false, includeDiagonalBarriers: false, requireRicochet: true,
-        }).then(res => { if (attempt.current === mine) setOptimal(res); })
+        solveAsync(board, initialRobots, activeTarget, rules).then(res => { if (attempt.current === mine) setOptimal(res); })
           .catch(() => { /* the comparison is optional */ })
           .finally(() => { if (attempt.current === mine) setChecking(false); });
       }
     }
-  }, [robots, activeTarget, moveHistory, solved, showSolution, board, initialRobots]);
+  }, [robots, activeTarget, moveHistory, solved, showSolution, board, initialRobots, rules]);
 
   const targetKey = (t: { position: { x: number; y: number } }) => `${t.position.x},${t.position.y}`;
   const allFound = activeTarget ? foundTargets.length + 1 >= board.targets.length : false;
@@ -115,7 +115,7 @@ const PlayMode: React.FC = () => {
 
   const handleScramble = useCallback(() => {
     newAttempt();
-    const newRobots = randomizeRobotPositions(board);
+    const newRobots = randomizeRobotPositions(board, rules.includeBlackRobot);
     setRobots(newRobots);
     setInitialRobots(newRobots.map(r => ({ ...r, position: { ...r.position } })));
     setActiveTarget(pickRandomTarget(board));
@@ -125,13 +125,13 @@ const PlayMode: React.FC = () => {
     setShowSolution(false);
     setOptimal(null);
     setFoundTargets([]);
-  }, [board, newAttempt]);
+  }, [board, newAttempt, rules]);
 
   const handleNewBoard = useCallback(() => {
     newAttempt();
     const b = createRandomBoard();
     setBoard(b);
-    const newRobots = randomizeRobotPositions(b);
+    const newRobots = randomizeRobotPositions(b, rules.includeBlackRobot);
     setRobots(newRobots);
     setInitialRobots(newRobots.map(r => ({ ...r, position: { ...r.position } })));
     setActiveTarget(pickRandomTarget(b));
@@ -141,23 +141,19 @@ const PlayMode: React.FC = () => {
     setShowSolution(false);
     setOptimal(null);
     setFoundTargets([]);
-  }, [newAttempt]);
+  }, [newAttempt, rules]);
 
   const handleSolve = useCallback(async () => {
     if (!activeTarget || solving) return;
     const mine = attempt.current;
     setSolving(true);
     try {
-      const result = await solveAsync(board, initialRobots, activeTarget, {
-        includeBlackRobot: false,
-        includeDiagonalBarriers: false,
-        requireRicochet: true,
-      });
+      const result = await solveAsync(board, initialRobots, activeTarget, rules);
       if (attempt.current === mine) setSolverResult(result);
     } finally {
       if (attempt.current === mine) setSolving(false);
     }
-  }, [board, initialRobots, activeTarget, solving]);
+  }, [board, initialRobots, activeTarget, solving, rules]);
 
   const handleShowSolution = useCallback(() => {
     if (!solverResult || solverResult.solution.length === 0) return;

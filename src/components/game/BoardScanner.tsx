@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { X, ScanLine } from 'lucide-react';
-import { applyH, rectify, squareToQuad, type Corners, type Point, type RGBAImage } from '@/engine/vision/image';
+import { applyH, rectify, refineGrid, squareToQuad, type Corners, type Point, type RGBAImage } from '@/engine/vision/image';
 import { readBoard, type BoardReading } from '@/engine/vision/recognize';
 import type { TileSide } from '@/engine/types';
 
@@ -109,7 +109,8 @@ const BoardScanner: React.FC<Props> = ({ file, tiles, onRead, onCancel }) => {
     setTimeout(() => {
       try {
         saveCorners(corners, photo.pixels.width, photo.pixels.height);
-        const straight = rectify(photo.pixels, corners, 20);
+        // Nudge the grid onto the printed lines, so corners placed a little off (or a board that isn't quite flat) still read.
+        const straight = rectify(photo.pixels, corners, 20, refineGrid(photo.pixels, corners));
         const reading = readBoard(straight, tiles);
         if (!reading) throw new Error('No board sides to match against.');
         onRead(reading, toDataUrl(straight));
