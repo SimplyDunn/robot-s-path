@@ -133,6 +133,8 @@ export function randomizeRobotPositions(board: Board, includeBlack = false): Rob
   }
   // Robots never start on a diagonal (they can't come to rest there by sliding alone)
   for (const b of board.barriers ?? []) occupied.add(`${b.x},${b.y}`);
+  // Official setup: robots start on squares without a target symbol.
+  for (const t of board.targets) occupied.add(`${t.x},${t.y}`);
 
   const robots: Robot[] = [];
   const colors = robotColorsFor(includeBlack);
