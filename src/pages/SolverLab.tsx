@@ -4,7 +4,7 @@ import { ArrowLeft, Play, Lightbulb } from 'lucide-react';
 import BoardRenderer from '@/components/game/BoardRenderer';
 import GameHeader from '@/components/game/GameHeader';
 import { createSampleBoard, randomizeRobotPositions, pickRandomTarget } from '@/engine/sampleData';
-import { solveAsync } from '@/engine/solver';
+import { solveAsync, describeResult } from '@/engine/solver';
 import type { Board, Robot, ActiveTarget, RobotColor, SolverResult } from '@/engine/types';
 
 const SolverLab: React.FC = () => {
@@ -66,7 +66,7 @@ const SolverLab: React.FC = () => {
         {solverResult && (
           <div className="bg-card rounded-xl border border-border p-4 space-y-2">
             <p className="text-sm font-semibold text-foreground">
-              {solverResult.optimal ? `✅ Optimal: ${solverResult.solution.length} moves` : '❌ No solution found'}
+              {solverResult.optimal ? '✅ ' : '❌ '}{describeResult(solverResult)}
             </p>
             <div className="text-xs text-muted-foreground space-y-1">
               <p>Nodes explored: {solverResult.nodesExplored.toLocaleString()}</p>

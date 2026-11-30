@@ -8,7 +8,7 @@ import { DEFAULT_TILES } from '@/engine/defaultTiles';
 import { assembleBoard, hasFullTargetSet } from '@/engine/boardAssembly';
 import { loadTileLibrary } from '@/engine/persistence';
 import { randomizeRobotPositions } from '@/engine/sampleData';
-import { solveAsync } from '@/engine/solver';
+import { solveAsync, describeResult } from '@/engine/solver';
 import { DIR_NAMES, ROBOT_COLORS } from '@/engine/types';
 import type { ActiveTarget, Robot, RobotColor, SolverResult, TileSide } from '@/engine/types';
 
@@ -234,7 +234,7 @@ const BoardBuilder: React.FC = () => {
                   Next round: move robots there, pick a new target
                 </button>
               </>
-            ) : <p className="text-muted-foreground">No solution found.</p>}
+            ) : <p className="text-muted-foreground">{describeResult(result)}.</p>}
           </div>
         )}
       </div>

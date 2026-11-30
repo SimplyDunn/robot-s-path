@@ -113,6 +113,10 @@ export interface SolverResult {
   cacheHits: number;
   timeMs: number;
   optimal: boolean;
+  /** Why the search stopped. */
+  stopReason?: 'solved' | 'no-solution' | 'depth-limit' | 'time-limit';
+  /** Every solution of this many moves or fewer was ruled out (or, if solved, the solution length). */
+  searchedDepth?: number;
 }
 
 export interface Board {
