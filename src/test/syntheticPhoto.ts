@@ -17,7 +17,18 @@ function rng(seed: number) {
   return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 2 ** 32; };
 }
 
-export function boardColour(board: Board, robots: Robot[], bx: number, by: number): [number, number, number] {
+/** A target chip lying on the centre block, turned by `angle` radians. */
+export interface Chip { color: string; symbol: string; angle?: number }
+
+function inSymbol(symbol: string, dx: number, dy: number): boolean {
+  return symbol === 'circle' ? Math.hypot(dx, dy) < 0.26
+    : symbol === 'square' ? Math.max(Math.abs(dx), Math.abs(dy)) < 0.22
+    // Like the printed star: a white middle, so it is not just the square turned 45 degrees.
+    : symbol === 'diamond' ? Math.abs(dx) + Math.abs(dy) < 0.3 && Math.hypot(dx, dy) > 0.09
+    : dy < 0.18 && dy > -0.25 && Math.abs(dx) < (dy + 0.25) * 0.6;
+}
+
+export function boardColour(board: Board, robots: Robot[], bx: number, by: number, chip?: Chip): [number, number, number] {
   const x = Math.min(15, Math.floor(bx)), y = Math.min(15, Math.floor(by));
   const fx = bx - x, fy = by - y;
   // Robots first (they sit on top). Base in its square, head leaning up into the one behind.
@@ -27,6 +38,14 @@ export function boardColour(board: Board, robots: Robot[], bx: number, by: numbe
       const shade = 0.85 + 0.15 * (cx - bx);
       return ROBOT[r.color].map(v => v * shade) as [number, number, number];
     }
+  }
+  if (chip && Math.hypot(bx - 8, by - 8) < 0.45) {
+    const a = chip.angle ?? 0, ux = bx - 8, uy = by - 8;
+    const dx = ux * Math.cos(a) + uy * Math.sin(a), dy = -ux * Math.sin(a) + uy * Math.cos(a);
+    if (chip.symbol === 'vortex') {
+      if (Math.hypot(dx, dy) < 0.3) return INK[['red', 'green', 'blue', 'yellow'][Math.floor(((Math.atan2(dy, dx) + Math.PI) / (2 * Math.PI)) * 4) % 4]];
+    } else if (inSymbol(chip.symbol, dx, dy)) return INK[chip.color];
+    return Math.hypot(ux, uy) > 0.38 ? [20, 20, 22] : [225, 222, 215];
   }
   if ((x === 7 || x === 8) && (y === 7 || y === 8)) return [45, 45, 48];
   const w = board.cells[y][x];
@@ -43,18 +62,14 @@ export function boardColour(board: Board, robots: Robot[], bx: number, by: numbe
         return INK[['red', 'green', 'blue', 'yellow'][k]];
       }
     } else {
-      const inside = t.symbol === 'circle' ? Math.hypot(dx, dy) < 0.26
-        : t.symbol === 'square' ? Math.max(Math.abs(dx), Math.abs(dy)) < 0.22
-        : t.symbol === 'diamond' ? Math.abs(dx) + Math.abs(dy) < 0.3
-        : dy < 0.18 && dy > -0.25 && Math.abs(dx) < (dy + 0.25) * 0.6;
-      if (inside) return INK[t.color];
+      if (inSymbol(t.symbol, dx, dy)) return INK[t.color];
     }
   }
   if (fx < 0.03 || fx > 0.97 || fy < 0.03 || fy > 0.97) return [168, 162, 150];
   return [206, 199, 182];
 }
 
-export interface PhotoOptions { width?: number; height?: number; corners?: Corners; seed?: number; noise?: number; warm?: boolean }
+export interface PhotoOptions { width?: number; height?: number; corners?: Corners; seed?: number; noise?: number; warm?: boolean; chip?: Chip }
 
 export function renderPhoto(board: Board, robots: Robot[], opts: PhotoOptions = {}): { img: RGBAImage; corners: Corners } {
   const W = opts.width ?? 900, H = opts.height ?? 900;
@@ -66,7 +81,7 @@ export function renderPhoto(board: Board, robots: Robot[], opts: PhotoOptions = 
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
     const p = applyH(toBoard, i + 0.5, j + 0.5);
     let c: [number, number, number] = [70, 74, 68];
-    if (p.x >= 0 && p.x < 1 && p.y >= 0 && p.y < 1) c = boardColour(board, robots, p.x * 16, p.y * 16);
+    if (p.x >= 0 && p.x < 1 && p.y >= 0 && p.y < 1) c = boardColour(board, robots, p.x * 16, p.y * 16, opts.chip);
     const light = 0.75 + 0.35 * (i / W) - 0.1 * (j / H);
     const o = (j * W + i) * 4;
     const warm = opts.warm ? [1.12, 1.0, 0.8] : [1, 1, 1];

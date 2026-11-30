@@ -12,6 +12,7 @@ import { solveAsync, describeResult } from '@/engine/solver';
 import { DIR_NAMES, robotColorsFor } from '@/engine/types';
 import type { ActiveTarget, Robot, RobotColor, SolverResult, TileSide } from '@/engine/types';
 
+const SYMBOL_NAMES: Record<string, string> = { circle: 'moon', triangle: 'triangle', square: 'planet', diamond: 'star' };
 const SLOT_NAMES = ['Top left', 'Top right', 'Bottom right', 'Bottom left'];
 const HSL: Record<string, string> = {
   red: 'hsl(0, 85%, 55%)', blue: 'hsl(220, 85%, 55%)', green: 'hsl(145, 70%, 45%)', yellow: 'hsl(45, 95%, 55%)',
@@ -71,7 +72,11 @@ const BoardBuilder: React.FC = () => {
       }
     }
     setRobots(nextRobots);
-    setTarget(null); setResult(null);
+    // A chip lying on the centre block is this round's target.
+    const chip = reading.target;
+    setTarget(chip ? { position: chip.position, color: chip.color, symbol: chip.symbol, type: chip.symbol === 'vortex' ? 'vortex' : 'colored' } : null);
+    setResult(null);
+    const chipName = chip ? (chip.color === 'any' ? 'the wild target' : `the ${chip.color} ${SYMBOL_NAMES[chip.symbol] ?? chip.symbol} target`) : '';
     const robotsToCheck: RobotColor[] = reading.robots.filter(r => !r.sure).map(r => r.color);
     // Black is in play but the photo didn't clearly show it (or not for certain): ask where it is.
     if (nextRobots.some(r => r.color === 'black') && !reading.black?.sure) robotsToCheck.push('black');
@@ -80,11 +85,12 @@ const BoardBuilder: React.FC = () => {
     setUnsureSlots(slotsToCheck);
     setPlacing(robotsToCheck[0] ?? 'target');
     if (robotsToCheck.length === 0 && slotsToCheck.length === 0) {
-      setScanMsg(`Read ${reading.slots.map(s => s.tile.name).join(', ')} and all ${nextRobots.length} robots. Tap the target symbol.`);
+      setScanMsg(`Read ${reading.slots.map(s => s.tile.name).join(', ')} and all ${nextRobots.length} robots. ${chip ? `Target from the centre chip: ${chipName}${chip.sure ? '' : ' (please check it is ringed on the right symbol)'}.` : 'Tap the target symbol.'}`);
     } else {
       const parts: string[] = [];
       if (slotsToCheck.length) parts.push(`check the ${slotsToCheck.map(i => SLOT_NAMES[i].toLowerCase()).join(', ')} board side${slotsToCheck.length > 1 ? 's' : ''} (highlighted)`);
       if (robotsToCheck.length) parts.push(`check the robots marked "?": tap one if it is right, or tap its real square`);
+      if (chip) parts.push(`check the target is ${chipName}`);
       setScanMsg(`Not sure about everything. Please ${parts.join(', and ')}. Compare with your photo below.`);
     }
   };
@@ -99,7 +105,7 @@ const BoardBuilder: React.FC = () => {
 
   const confirmScan = () => {
     setUnsureRobots([]); setUnsureSlots([]); setPlacing('target');
-    setScanMsg('Board confirmed. Tap the target symbol.');
+    setScanMsg(target ? 'Board confirmed.' : 'Board confirmed. Tap the target symbol.');
   };
 
   const pieceOf = (id: string) => { const t = tiles.find(x => x.id === id); return t?.pieceId ?? id; };
