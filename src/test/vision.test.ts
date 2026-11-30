@@ -17,7 +17,8 @@ const jitter = (c: Corners, d: number): Corners => c.map((p, i) => ({ x: p.x + (
 function scan(truth: TileSide[], robots: Robot[], opts: Parameters<typeof renderPhoto>[2] = {}, cornerError = 0) {
   const board = assembleBoard(truth);
   const { img, corners } = renderPhoto(board, robots, opts);
-  return readBoard(rectify(img, jitter(corners, cornerError)), ALL)!;
+  const c = jitter(corners, cornerError);
+  return readBoard(rectify(img, c), ALL, rectify(img, c, 48))!;
 }
 
 describe('photo reading (no AI)', () => {
@@ -66,6 +67,25 @@ describe('photo reading (no AI)', () => {
     const robots = robotsAt([[redTarget.x, redTarget.y], [12, 2], [3, 12], [11, 14]]);
     const r = scan(truth, robots, { seed: 3 });
     expect(r.robots[0].position).toEqual({ x: redTarget.x, y: redTarget.y });
+  });
+
+  it('reads the target chip in the centre, whichever way it is turned', () => {
+    const truth = sides('1A', '2D', '3C', '4D');
+    const robots = robotsAt([[1, 1], [12, 1], [13, 12], [2, 10]]);
+    const board = assembleBoard(truth);
+    const chips = [['red', 'circle'], ['green', 'triangle'], ['blue', 'square'], ['yellow', 'diamond'], ['red', 'square'], ['blue', 'diamond']];
+    chips.forEach(([color, symbol], i) => {
+      const r = scan(truth, robots, { seed: 20 + i, chip: { color, symbol, angle: 0.7 * i + 0.3 } });
+      const printed = board.targets.find(t => t.color === color && t.symbol === symbol)!;
+      expect(r.target, `${color} ${symbol}`).toMatchObject({ color, symbol, position: { x: printed.x, y: printed.y } });
+    });
+    const wild = scan(truth, robots, { seed: 31, chip: { color: 'black', symbol: 'vortex' } });
+    expect(wild.target).toMatchObject({ color: 'any', symbol: 'vortex' });
+  });
+
+  it('reads no target when the centre is empty', () => {
+    const r = scan(sides('1A', '2D', '3C', '4D'), robotsAt([[1, 1], [12, 1], [13, 12], [8, 9]]), { seed: 40 });
+    expect(r.target).toBeNull();
   });
 
   it('asks for help when a robot is missing from the photo', () => {

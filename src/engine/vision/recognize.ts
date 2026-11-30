@@ -10,7 +10,7 @@
  * doesn't explain. Every answer comes with a "sure" flag so the app can ask the
  * player to check the parts it isn't confident about.
  */
-import type { Position, RobotColor, TileSide } from '../types';
+import type { Position, RobotColor, Target, TileSide } from '../types';
 import { ROBOT_COLORS } from '../types';
 import { SLOTS, orientTile } from '../boardAssembly';
 import type { RGBAImage } from './image';
@@ -51,11 +51,22 @@ export interface RobotReading {
   alternatives: Position[];
 }
 
+export interface TargetReading {
+  /** 'any' for the wild (vortex) chip. */
+  color: Colour | 'any';
+  symbol: Target['symbol'];
+  /** Where that symbol is printed on the board. */
+  position: Position;
+  sure: boolean;
+}
+
 export interface BoardReading {
   slots: SlotReading[];
   robots: RobotReading[];
   /** The optional black (silver) robot, when one is clearly on the board. */
   black: { position: Position; sure: boolean } | null;
+  /** The target chip lying in the centre of the board, when there is one. */
+  target: TargetReading | null;
   /** True when everything was read confidently and no confirmation is needed. */
   allSure: boolean;
 }
@@ -69,11 +80,9 @@ function median(a: number[]): number {
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 }
 
-/** Measure colour per square and line contrast per edge on a rectified (straightened) board image. */
-export function extractFeatures(img: RGBAImage): BoardFeatures {
-  const P = img.width / 16;
+/** White-balanced brightness and colour lookups for a straightened board image. */
+function sampler(img: RGBAImage) {
   const d = img.data;
-
   // Grey-world white balance using the board itself (it is mostly plain squares).
   const chans: number[][] = [[], [], []];
   for (let i = 0; i < d.length; i += 4 * 7) for (let k = 0; k < 3; k++) chans[k].push(d[i + k]);
@@ -103,6 +112,14 @@ export function extractFeatures(img: RGBAImage): BoardFeatures {
     }
     return best;
   };
+  return { lumAt, colourAt };
+}
+
+/** Measure colour per square and line contrast per edge on a rectified (straightened) board image. */
+export function extractFeatures(img: RGBAImage): BoardFeatures {
+  const P = img.width / 16;
+  const W = img.width;
+  const { lumAt, colourAt } = sampler(img);
 
   const lo = Math.round(P * 0.18), hi = Math.round(P * 0.82);
   const interiorLum: number[] = [];
@@ -358,12 +375,98 @@ export function readBlackRobot(f: BoardFeatures, quadrants: TileSide[], taken: P
   return { position: { x: pick.x, y: pick.y }, sure: pick.d >= BLACK_SURE && (!rival || rival.d < 0.5 * pick.d) };
 }
 
-/** Full read of a rectified board photo. */
-export function readBoard(img: RGBAImage, tiles: TileSide[]): BoardReading | null {
+const RINGS = 6;
+const RING_REACH = 0.42; // in squares: a printed symbol fits inside this radius
+
+/**
+ * A turn-proof description of one symbol: how much of each ring around the
+ * middle of its coloured ink is that colour. The chip can lie at any angle, so
+ * shapes are compared by rings, never by outline.
+ */
+function ringProfile(img: RGBAImage, colourAt: (x: number, y: number) => Colour | null, cx: number, cy: number, reach: number, col: Colour) {
+  const P = img.width / 16;
+  const x0 = Math.max(0, Math.floor((cx - reach) * P)), x1 = Math.min(img.width, Math.ceil((cx + reach) * P));
+  const y0 = Math.max(0, Math.floor((cy - reach) * P)), y1 = Math.min(img.height, Math.ceil((cy + reach) * P));
+  let sx = 0, sy = 0, n = 0;
+  const hits: number[] = [];
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+    if (Math.hypot(x + 0.5 - cx * P, y + 0.5 - cy * P) > reach * P) continue;
+    if (colourAt(x, y) === col) { sx += x + 0.5; sy += y + 0.5; n++; hits.push(x, y); }
+  }
+  if (!n) return null;
+  const mx = sx / n, my = sy / n;
+  const ink = new Array(RINGS).fill(0);
+  for (let i = 0; i < hits.length; i += 2) {
+    const r = Math.hypot(hits[i] + 0.5 - mx, hits[i + 1] + 0.5 - my) / (RING_REACH * P);
+    if (r < 1) ink[Math.floor(r * RINGS)]++;
+  }
+  // Ring k covers an area that grows with k; turn counts into the share of each ring.
+  const unit = Math.PI * (RING_REACH * P / RINGS) ** 2;
+  return { amount: n / (P * P), rings: ink.map((v, k) => Math.min(1, v / (unit * (2 * k + 1)))) };
+}
+
+/**
+ * Read the target chip placed on the centre block. Its colour is whatever
+ * colour fills the middle; its symbol is found by comparing it with the four
+ * symbols of that colour printed on this same board in this same photo, so
+ * lighting and print differences cancel out. Works best on a sharper image
+ * than the rest of the read needs.
+ */
+export function readTargetChip(img: RGBAImage, quadrants: TileSide[]): TargetReading | null {
+  const { colourAt } = sampler(img);
+  const P = img.width / 16;
+  const targets = quadrants.flatMap((tile, slot) => {
+    const { corner, ox, oy } = SLOTS[slot];
+    return orientTile(tile, corner).targets.map(g => ({ ...g, x: g.x + ox, y: g.y + oy }));
+  });
+
+  // What colours sit in the middle of the centre block?
+  const REACH = 0.6;
+  const counts: Record<Colour, number> = { red: 0, blue: 0, green: 0, yellow: 0 };
+  for (let y = Math.floor((8 - REACH) * P); y < (8 + REACH) * P; y++) for (let x = Math.floor((8 - REACH) * P); x < (8 + REACH) * P; x++) {
+    if (Math.hypot(x + 0.5 - 8 * P, y + 0.5 - 8 * P) > REACH * P) continue;
+    const c = colourAt(x, y);
+    if (c) counts[c]++;
+  }
+  const share = (c: Colour) => counts[c] / (P * P);
+  const ranked = [...COLOURS].sort((a, b) => counts[b] - counts[a]);
+  const col = ranked[0];
+  if (share(col) < 0.04) return null;
+
+  // The wild chip is a swirl of several colours.
+  const vortex = targets.find(g => g.type === 'vortex');
+  if (vortex && COLOURS.filter(c => share(c) > 0.03).length >= 3) {
+    return { color: 'any', symbol: 'vortex', position: { x: vortex.x, y: vortex.y }, sure: true };
+  }
+
+  const chip = ringProfile(img, colourAt, 8, 8, REACH, col);
+  if (!chip) return null;
+  const scored = targets.filter(g => g.type === 'colored' && g.color === col).flatMap(g => {
+    const printed = ringProfile(img, colourAt, g.x + 0.5, g.y + 0.5, 0.5, col);
+    if (!printed) return [];
+    const gap = printed.rings.reduce((sum, v, k) => sum + Math.abs(v - chip.rings[k]), 0) / RINGS;
+    return [{ g, gap, amount: printed.amount }];
+  }).sort((a, b) => a.gap - b.gap);
+  if (!scored.length) return null;
+  // Much less ink than any printed symbol of that colour is a stray mark, not a chip.
+  if (chip.amount < 0.4 * Math.min(...scored.map(s => s.amount))) return null;
+  const [best, next] = scored;
+  return {
+    color: col, symbol: best.g.symbol, position: { x: best.g.x, y: best.g.y },
+    sure: scored.length === 4 && best.gap < 0.15 && next.gap > 1.5 * best.gap + 0.03 && share(ranked[1]) < 0.3 * share(col),
+  };
+}
+
+/**
+ * Full read of a rectified board photo. `detail` is the same photo straightened
+ * at a higher resolution; when given, it is used for the small target chip.
+ */
+export function readBoard(img: RGBAImage, tiles: TileSide[], detail: RGBAImage = img): BoardReading | null {
   const f = extractFeatures(img);
   const slots = readQuadrants(f, tiles);
   if (!slots) return null;
   const robots = readRobots(f, slots.map(s => s.tile));
   const black = readBlackRobot(f, slots.map(s => s.tile), robots.flatMap(r => (r.position ? [r.position] : [])));
-  return { slots, robots, black, allSure: slots.every(s => s.sure) && robots.every(r => r.sure) && (!black || black.sure) };
+  const target = readTargetChip(detail, slots.map(s => s.tile));
+  return { slots, robots, black, target, allSure: slots.every(s => s.sure) && robots.every(r => r.sure) && (!black || black.sure) && (!target || target.sure) };
 }

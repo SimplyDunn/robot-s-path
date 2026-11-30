@@ -34,11 +34,22 @@ describe('board assembly', () => {
       for (const b of t.barriers) expect(t.targets.some(g => g.x === b.x && g.y === b.y), t.id).toBe(false);
     }
   });
+  it('the set is 8 two-faced pieces, both faces of a piece carrying the same four targets', () => {
+    expect(DEFAULT_TILES).toHaveLength(16);
+    const pieces = new Map<string, TileSide[]>();
+    for (const t of DEFAULT_TILES) pieces.set(t.pieceId!, [...(pieces.get(t.pieceId!) ?? []), t]);
+    expect(pieces.size).toBe(8);
+    const goals = (t: TileSide) => t.targets.filter(g => g.type === 'colored').map(g => `${g.color} ${g.symbol}`).sort().join();
+    for (const [id, faces] of pieces) {
+      expect(faces, id).toHaveLength(2);
+      expect(goals(faces[0]), id).toBe(goals(faces[1]));
+    }
+  });
   it('returns null when the full target set is impossible', () => {
     expect(pickRandomQuadrants(DEFAULT_TILES.filter(t => t.id[0] !== '4'))).toBeNull();
   });
   it('rotating a tile moves its centre corner to the requested quadrant', () => {
-    const t = orientTile(DEFAULT_TILES[0], 'tl');
+    const t = orientTile(DEFAULT_TILES.find(s => s.id === '1B')!, 'tl');
     expect(t.recessedCorner).toBe('tl');
     expect(t.targets.find(g => g.color === 'red')).toMatchObject({ x: 4, y: 1 });
   });

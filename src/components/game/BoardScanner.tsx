@@ -110,8 +110,10 @@ const BoardScanner: React.FC<Props> = ({ file, tiles, onRead, onCancel }) => {
       try {
         saveCorners(corners, photo.pixels.width, photo.pixels.height);
         // Nudge the grid onto the printed lines, so corners placed a little off (or a board that isn't quite flat) still read.
-        const straight = rectify(photo.pixels, corners, 20, refineGrid(photo.pixels, corners));
-        const reading = readBoard(straight, tiles);
+        const warp = refineGrid(photo.pixels, corners);
+        const straight = rectify(photo.pixels, corners, 20, warp);
+        // The target chip in the centre is small, so it gets a sharper copy.
+        const reading = readBoard(straight, tiles, rectify(photo.pixels, corners, 48, warp));
         if (!reading) throw new Error('No board sides to match against.');
         onRead(reading, toDataUrl(straight));
       } catch (e) {
