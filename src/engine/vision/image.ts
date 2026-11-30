@@ -67,17 +67,100 @@ function sample(img: RGBAImage, x: number, y: number, out: number[], o: number) 
 }
 
 /**
+ * Small correction on top of the four-corner fit. A 3×3 lattice of control
+ * points (corners, edge middles, centre) each carries an offset in board
+ * squares, blended bilinearly in between. It absorbs what four corners can't:
+ * a board that sags on a soft surface, lens distortion, and corners that were
+ * placed a little off.
+ */
+export interface GridWarp { dx: number[]; dy: number[] } // 9 values each, row-major
+
+export const NO_WARP: GridWarp = { dx: Array(9).fill(0), dy: Array(9).fill(0) };
+
+/** Board position (in squares, 0..16) → where to look in the four-corner frame (also in squares). */
+function warpPoint(w: GridWarp, bx: number, by: number, out: Point) {
+  const gx = Math.min(1.999, Math.max(0, bx / 8)), gy = Math.min(1.999, Math.max(0, by / 8));
+  const ix = Math.floor(gx), iy = Math.floor(gy), fx = gx - ix, fy = gy - iy;
+  const i00 = iy * 3 + ix, i10 = i00 + 1, i01 = i00 + 3, i11 = i01 + 1;
+  const w00 = (1 - fx) * (1 - fy), w10 = fx * (1 - fy), w01 = (1 - fx) * fy, w11 = fx * fy;
+  out.x = bx + w.dx[i00] * w00 + w.dx[i10] * w10 + w.dx[i01] * w01 + w.dx[i11] * w11;
+  out.y = by + w.dy[i00] * w00 + w.dy[i10] * w10 + w.dy[i01] * w01 + w.dy[i11] * w11;
+}
+
+/** Where a board position (in squares) lands in the photo. */
+export function boardToPhoto(corners: Corners, warp: GridWarp, bx: number, by: number): Point {
+  const p = { x: 0, y: 0 };
+  warpPoint(warp, bx, by, p);
+  return applyH(squareToQuad(corners), p.x / 16, p.y / 16);
+}
+
+/**
+ * Find the lattice offsets that put the grid lines on the dark gaps between
+ * squares and the mid-lines on the pale squares. Works on a low-resolution
+ * brightness map of the four-corner frame, so it is quick.
+ */
+export function refineGrid(img: RGBAImage, corners: Corners): GridWarp {
+  const PX = 12, MARGIN = 1, N = 16 + 2 * MARGIN, size = N * PX;
+  const m = squareToQuad(corners);
+  const lum = new Float32Array(size * size);
+  const px = [0, 0, 0];
+  for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
+    const p = applyH(m, ((i + 0.5) / PX - MARGIN) / 16, ((j + 0.5) / PX - MARGIN) / 16);
+    sample(img, p.x, p.y, px, 0);
+    lum[j * size + i] = 0.299 * px[0] + 0.587 * px[1] + 0.114 * px[2];
+  }
+  const at = (x: number, y: number) => {
+    const i = Math.min(size - 1, Math.max(0, Math.round((x + MARGIN) * PX - 0.5)));
+    const j = Math.min(size - 1, Math.max(0, Math.round((y + MARGIN) * PX - 0.5)));
+    return lum[j * size + i];
+  };
+  const warp: GridWarp = { dx: Array(9).fill(0), dy: Array(9).fill(0) };
+  const q = { x: 0, y: 0 };
+  // Bright mid-lines minus dark seams, over the whole board.
+  const score = () => {
+    let s = 0;
+    for (let k = 0; k <= 32; k++) {
+      const line = k / 2, sign = k % 2 ? 1 : -1; // whole numbers are seams, halves are mid-lines
+      for (let t = 0.25; t < 16; t += 0.5) {
+        if (Math.abs(t - 8) < 1.2 && Math.abs(line - 8) < 1.2) continue; // centre block
+        warpPoint(warp, line, t, q); s += sign * at(q.x, q.y);
+        warpPoint(warp, t, line, q); s += sign * at(q.x, q.y);
+      }
+    }
+    return s;
+  };
+  let best = score();
+  const LIMIT = 0.6;
+  for (const step of [0.2, 0.1, 0.05]) {
+    for (let sweep = 0; sweep < 4; sweep++) {
+      let improved = false;
+      for (let c = 0; c < 9; c++) for (const arr of [warp.dx, warp.dy]) for (const d of [step, -step]) {
+        const old = arr[c];
+        if (Math.abs(old + d) > LIMIT) continue;
+        arr[c] = old + d;
+        const s = score();
+        if (s > best + 1e-6) { best = s; improved = true; } else arr[c] = old;
+      }
+      if (!improved) break;
+    }
+  }
+  return warp;
+}
+
+/**
  * Warp the board region of a photo into a straight-on square image
  * `16 * cellPx` pixels wide, so each grid square is `cellPx` × `cellPx`.
  */
-export function rectify(img: RGBAImage, corners: Corners, cellPx = 16): RGBAImage {
+export function rectify(img: RGBAImage, corners: Corners, cellPx = 16, warp: GridWarp = NO_WARP): RGBAImage {
   const size = 16 * cellPx;
   const m = squareToQuad(corners);
   const data = new Uint8ClampedArray(size * size * 4);
   const px = [0, 0, 0];
+  const q = { x: 0, y: 0 };
   for (let j = 0; j < size; j++) {
     for (let i = 0; i < size; i++) {
-      const p = applyH(m, (i + 0.5) / size, (j + 0.5) / size);
+      warpPoint(warp, (i + 0.5) / cellPx, (j + 0.5) / cellPx, q);
+      const p = applyH(m, q.x / 16, q.y / 16);
       sample(img, p.x, p.y, px, 0);
       const o = (j * size + i) * 4;
       data[o] = px[0]; data[o + 1] = px[1]; data[o + 2] = px[2]; data[o + 3] = 255;

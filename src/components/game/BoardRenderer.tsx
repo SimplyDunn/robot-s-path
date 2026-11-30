@@ -1,7 +1,7 @@
 import React, { useMemo, useRef } from 'react';
 import type { Board, Robot, ActiveTarget, RobotColor, TargetSymbol, Direction } from '@/engine/types';
 import { WALL_N, WALL_E, WALL_S, WALL_W } from '@/engine/types';
-import { computeSlide } from '@/engine/movement';
+import { computePath } from '@/engine/movement';
 
 interface BoardRendererProps {
   board: Board;
@@ -66,16 +66,19 @@ const BoardRenderer: React.FC<BoardRendererProps> = ({
     return out;
   }, [board.cells]);
 
-  // Where the selected robot would end up in each direction
+  // Where the selected robot would end up in each direction (the path bends at diagonals)
   const paths = useMemo(() => {
     if (!selectedRobot || !onDirection) return [];
     const i = robots.findIndex(r => r.color === selectedRobot);
     if (i < 0) return [];
     const from = robots[i].position;
     return ([0, 1, 2, 3] as Direction[])
-      .map(d => ({ d, to: computeSlide(board, robots, i, d) }))
-      .filter(p => p.to.x !== from.x || p.to.y !== from.y)
-      .map(p => ({ ...p, from }));
+      .map(d => ({ d, cells: computePath(board, robots, i, d) }))
+      .filter(p => p.cells.length > 0)
+      .map(p => ({
+        d: p.d, to: p.cells[p.cells.length - 1],
+        points: [from, ...p.cells].map(c => `${c.x + 0.5},${c.y + 0.5}`).join(' '),
+      }));
   }, [selectedRobot, robots, board, onDirection]);
 
   const toCell = (cx: number, cy: number) => {
@@ -163,11 +166,20 @@ const BoardRenderer: React.FC<BoardRendererProps> = ({
           );
         })}
 
+        {/* Coloured diagonals: robots of another colour bounce off, the matching colour passes through */}
+        {board.barriers?.map(b => {
+          const up = b.direction === '/';
+          return (
+            <line key={`d${b.x}-${b.y}`} x1={b.x + 0.14} y1={b.y + (up ? 0.86 : 0.14)} x2={b.x + 0.86} y2={b.y + (up ? 0.14 : 0.86)}
+              stroke={ROBOT_HSL[b.color]} strokeWidth={0.16} strokeLinecap="round" opacity={0.9} pointerEvents="none" />
+          );
+        })}
+
         {/* Possible moves for the selected robot */}
-        {paths.map(({ d, from, to }) => (
+        {paths.map(({ d, to, points }) => (
           <g key={d} pointerEvents="none">
-            <line x1={from.x + 0.5} y1={from.y + 0.5} x2={to.x + 0.5} y2={to.y + 0.5}
-              stroke={ROBOT_HSL[selectedRobot!]} strokeWidth={0.08} strokeDasharray="0.15 0.15" strokeLinecap="round" opacity={0.55} />
+            <polyline points={points} fill="none"
+              stroke={ROBOT_HSL[selectedRobot!]} strokeWidth={0.08} strokeDasharray="0.15 0.15" strokeLinecap="round" strokeLinejoin="round" opacity={0.55} />
             <circle cx={to.x + 0.5} cy={to.y + 0.5} r={0.22} fill="none" stroke={ROBOT_HSL[selectedRobot!]} strokeWidth={0.06} opacity={0.8} />
           </g>
         ))}

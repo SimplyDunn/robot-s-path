@@ -16,12 +16,26 @@ describe('board assembly', () => {
     }
   });
   it('never puts both sides of one piece on a board', () => {
-    const flip: TileSide = { ...DEFAULT_TILES[0], id: '1A', targets: [] };
-    const q = pickRandomQuadrants([...DEFAULT_TILES, flip])!;
+    const base = DEFAULT_TILES.filter(t => ['1B', '2B', '3B', '4B'].includes(t.id));
+    const flip: TileSide = { ...base[0], id: '1X', targets: [] };
+    const q = pickRandomQuadrants([...base, flip])!;
     expect(q.map(t => t.id).sort()).toEqual(['1B', '2B', '3B', '4B']);
   });
+  it('every default side has its four targets, each in a walled corner', () => {
+    for (const t of DEFAULT_TILES) {
+      const coloured = t.targets.filter(g => g.type === 'colored');
+      expect(new Set(coloured.map(g => g.color)).size, t.id).toBe(4);
+      expect(new Set(coloured.map(g => g.symbol)).size, t.id).toBe(4);
+      // A wall can be recorded on either of the two squares it sits between.
+      const touching = (g: { x: number; y: number }) => t.walls.filter(w => (w.x === g.x && w.y === g.y)
+        || (w.side === 'e' && w.x === g.x - 1 && w.y === g.y) || (w.side === 'w' && w.x === g.x + 1 && w.y === g.y)
+        || (w.side === 's' && w.x === g.x && w.y === g.y - 1) || (w.side === 'n' && w.x === g.x && w.y === g.y + 1)).length;
+      for (const g of coloured) expect(touching(g), `${t.id} ${g.color}`).toBeGreaterThanOrEqual(2);
+      for (const b of t.barriers) expect(t.targets.some(g => g.x === b.x && g.y === b.y), t.id).toBe(false);
+    }
+  });
   it('returns null when the full target set is impossible', () => {
-    expect(pickRandomQuadrants(DEFAULT_TILES.slice(0, 3))).toBeNull();
+    expect(pickRandomQuadrants(DEFAULT_TILES.filter(t => t.id[0] !== '4'))).toBeNull();
   });
   it('rotating a tile moves its centre corner to the requested quadrant', () => {
     const t = orientTile(DEFAULT_TILES[0], 'tl');

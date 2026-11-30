@@ -87,6 +87,57 @@ function buildDistanceTable(canStep: Uint8Array, goal: number): Uint8Array {
   return dist;
 }
 
+/** Heading after a diagonal: index [0] is "/" and [1] is "\\", by incoming direction N, E, S, W. */
+const TURN = [[1, 0, 3, 2], [3, 2, 1, 0]];
+
+/**
+ * turnAt[pos] for one robot: 0 = no turn, 1 = "/" and 2 = "\\". Diagonals of the
+ * robot's own colour are left out because it passes straight through them.
+ */
+function buildTurnTable(board: Board, color: string): Uint8Array {
+  const t = new Uint8Array(CELLS);
+  for (const b of board.barriers ?? []) {
+    if (b.color !== color) t[b.y * SIZE + b.x] = b.direction === '/' ? 1 : 2;
+  }
+  return t;
+}
+
+/**
+ * Same lower bound as buildDistanceTable, for a board with diagonals: follow
+ * each push along its bends, and count every square on the way as reachable
+ * in one move.
+ */
+function buildBentDistanceTable(canStep: Uint8Array, turnAt: Uint8Array, goal: number): Uint8Array {
+  // reach[q] lists the squares p from which one push passes through q.
+  const reach: number[][] = Array.from({ length: CELLS }, () => []);
+  for (let start = 0; start < CELLS; start++) {
+    for (let d0 = 0; d0 < 4; d0++) {
+      let p = start;
+      let dir = d0;
+      for (let steps = 0; steps < CELLS && canStep[p * 4 + dir]; steps++) {
+        p += STEP[dir];
+        reach[p].push(start);
+        if (turnAt[p]) dir = TURN[turnAt[p] - 1][dir];
+      }
+    }
+  }
+  const dist = new Uint8Array(CELLS).fill(UNREACHABLE);
+  dist[goal] = 0;
+  let frontier = [goal];
+  let d = 0;
+  while (frontier.length) {
+    const next: number[] = [];
+    for (const c of frontier) {
+      for (const p of reach[c]) {
+        if (dist[p] === UNREACHABLE) { dist[p] = d + 1; next.push(p); }
+      }
+    }
+    frontier = next;
+    d++;
+  }
+  return dist;
+}
+
 export function solve(
   board: Board,
   robots: Robot[],
@@ -123,7 +174,12 @@ export function solve(
   if (n === 0 || (!anyRobot && targetIndex < 0)) return finish([], 'no-solution', 0);
 
   const canStep = buildStepTable(board);
-  const dist = buildDistanceTable(canStep, goal);
+  // With diagonals on the board each robot bends differently (its own colour
+  // lets it through), so each gets its own turn and distance tables.
+  const hasDiagonals = (board.barriers?.length ?? 0) > 0;
+  const turns = robots.map(r => buildTurnTable(board, r.color));
+  const straight = hasDiagonals ? null : buildDistanceTable(canStep, goal);
+  const dists = robots.map((_, i) => straight ?? buildBentDistanceTable(canStep, turns[i], goal));
   const pos = new Int32Array(n);
   robots.forEach((r, i) => { pos[i] = r.position.y * SIZE + r.position.x; });
 
@@ -131,9 +187,9 @@ export function solve(
     let h: number;
     if (anyRobot) {
       h = UNREACHABLE;
-      for (let i = 0; i < n; i++) if (dist[pos[i]] < h) h = dist[pos[i]];
+      for (let i = 0; i < n; i++) if (dists[i][pos[i]] < h) h = dists[i][pos[i]];
     } else {
-      h = dist[pos[targetIndex]];
+      h = dists[targetIndex][pos[targetIndex]];
     }
     if (h === UNREACHABLE) return Infinity;
     return Math.max(h, minMoves - depth);
@@ -155,8 +211,8 @@ export function solve(
     let k = 0;
     let m = 0;
     for (let i = 0; i < n; i++) if (i !== targetIndex) others[m++] = pos[i];
-    // insertion sort, n <= 5
-    for (let i = 1; i < m; i++) {
+    // insertion sort, n <= 5. Skipped with diagonals: there the colours differ in how they move.
+    for (let i = 1; !hasDiagonals && i < m; i++) {
       const v = others[i];
       let j = i - 1;
       while (j >= 0 && others[j] > v) { others[j + 1] = others[j]; j--; }
@@ -169,12 +225,14 @@ export function solve(
 
   const slide = (ri: number, dir: number): number => {
     let p = pos[ri];
-    while (canStep[p * 4 + dir]) {
+    const turnAt = turns[ri];
+    for (let steps = 0; steps < CELLS && canStep[p * 4 + dir]; steps++) {
       const np = p + STEP[dir];
       let blocked = false;
       for (let j = 0; j < n; j++) if (j !== ri && pos[j] === np) { blocked = true; break; }
       if (blocked) break;
       p = np;
+      if (turnAt[p]) dir = TURN[turnAt[p] - 1][dir];
     }
     return p;
   };

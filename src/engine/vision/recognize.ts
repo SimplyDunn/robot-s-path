@@ -23,6 +23,8 @@ const HUE_TOLERANCE = 38;
 export interface CellFeatures {
   /** Share of the square's middle that is clearly this colour (0..1). */
   colour: Record<Colour, number>;
+  /** Share of the square's middle that is very dark and colourless (the black robot, or shadow). */
+  dark: number;
 }
 
 export interface BoardFeatures {
@@ -52,6 +54,8 @@ export interface RobotReading {
 export interface BoardReading {
   slots: SlotReading[];
   robots: RobotReading[];
+  /** The optional black (silver) robot, when one is clearly on the board. */
+  black: { position: Position; sure: boolean } | null;
   /** True when everything was read confidently and no confirmation is needed. */
   allSure: boolean;
 }
@@ -103,25 +107,36 @@ export function extractFeatures(img: RGBAImage): BoardFeatures {
   const lo = Math.round(P * 0.18), hi = Math.round(P * 0.82);
   const interiorLum: number[] = [];
   const cells: CellFeatures[][] = [];
+  const greys: number[][] = []; // brightness of the colourless pixels in each square
   for (let y = 0; y < 16; y++) {
     const row: CellFeatures[] = [];
     for (let x = 0; x < 16; x++) {
       const counts: Record<Colour, number> = { red: 0, blue: 0, green: 0, yellow: 0 };
+      const grey: number[] = [];
       let n = 0;
       for (let j = lo; j < hi; j++) for (let i = lo; i < hi; i++) {
         const px = Math.floor(x * P) + i, py = Math.floor(y * P) + j;
         const c = colourAt(px, py);
         if (c) counts[c]++;
-        else if ((i + j) % 3 === 0) interiorLum.push(lumAt(px, py));
+        else {
+          const l = lumAt(px, py);
+          grey.push(l);
+          if ((i + j) % 3 === 0) interiorLum.push(l);
+        }
         n++;
       }
       const colour = { red: 0, blue: 0, green: 0, yellow: 0 } as Record<Colour, number>;
       for (const col of COLOURS) colour[col] = counts[col] / n;
-      row.push({ colour });
+      row.push({ colour, dark: n });
+      greys.push(grey);
     }
     cells.push(row);
   }
   const bg = median(interiorLum);
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const n = cells[y][x].dark;
+    cells[y][x].dark = greys[y * 16 + x].filter(l => l < 0.3 * bg).length / n;
+  }
 
   // Contrast of a thin strip centred on each edge, against the plain-square brightness.
   const half = Math.max(1, Math.round(P * 0.12));
@@ -191,7 +206,14 @@ export function scoreSide(f: BoardFeatures, tile: TileSide, slot: number): numbe
       targetFit += clamp01(c[col] / COVER) - 0.5 * clamp01(other / COVER);
     }
   }
-  targetFit /= Math.max(1, t.targets.length);
+  // A printed diagonal is a thin stroke, so it covers far less of its square than a symbol.
+  for (const b of t.barriers) {
+    const c = f.cells[b.y + oy][b.x + ox].colour;
+    const col = b.color as Colour;
+    const other = Math.max(...COLOURS.filter(o => o !== col).map(o => c[o]));
+    targetFit += clamp01(c[col] / (COVER / 2)) - 0.5 * clamp01(other / COVER);
+  }
+  targetFit /= Math.max(1, t.targets.length + t.barriers.length);
 
   const predicted = new Set<EdgeKey>();
   for (const w of t.walls) {
@@ -244,9 +266,13 @@ export function readQuadrants(f: BoardFeatures, tiles: TileSide[]): SlotReading[
  */
 export function readRobots(f: BoardFeatures, quadrants: TileSide[]): RobotReading[] {
   const printed = new Map<string, { color: string; vortex: boolean }>();
+  const diagonals = new Set<string>();
   quadrants.forEach((tile, slot) => {
     const { corner, ox, oy } = SLOTS[slot];
-    for (const g of orientTile(tile, corner).targets) printed.set(`${g.x + ox},${g.y + oy}`, { color: g.color, vortex: g.type === 'vortex' });
+    const t = orientTile(tile, corner);
+    for (const g of t.targets) printed.set(`${g.x + ox},${g.y + oy}`, { color: g.color, vortex: g.type === 'vortex' });
+    // Robots never stop on a diagonal, so its colour is never a robot.
+    for (const b of t.barriers) diagonals.add(`${b.x + ox},${b.y + oy}`);
   });
 
   // How much colour a printed symbol (with no robot on it) normally shows in this photo.
@@ -261,7 +287,7 @@ export function readRobots(f: BoardFeatures, quadrants: TileSide[]): RobotReadin
   const vortexLevel = 0.06;
 
   const evidence = (col: Colour, x: number, y: number) => {
-    if (isCentre(x, y)) return 0;
+    if (isCentre(x, y) || diagonals.has(`${x},${y}`)) return 0;
     const p = printed.get(`${x},${y}`);
     let e = f.cells[y][x].colour[col];
     if (p?.vortex) e -= vortexLevel;
@@ -304,11 +330,40 @@ export function readRobots(f: BoardFeatures, quadrants: TileSide[]): RobotReadin
   return readings;
 }
 
+const BLACK_SEEN = 0.4;
+const BLACK_SURE = 0.6;
+
+/**
+ * Find the optional black robot: a square whose middle is mostly very dark and
+ * colourless. Printed squares, the vortex, diagonals and squares already
+ * holding a coloured robot are ruled out, and like the others it leans into
+ * the square above, so the lower of two stacked dark squares wins.
+ */
+export function readBlackRobot(f: BoardFeatures, quadrants: TileSide[], taken: Position[]): BoardReading['black'] {
+  const skip = new Set<string>(taken.map(p => `${p.x},${p.y}`));
+  quadrants.forEach((tile, slot) => {
+    const { corner, ox, oy } = SLOTS[slot];
+    const t = orientTile(tile, corner);
+    for (const g of [...t.targets, ...t.barriers]) skip.add(`${g.x + ox},${g.y + oy}`);
+  });
+  const dark = (x: number, y: number) => (y > 15 || isCentre(x, y) || skip.has(`${x},${y}`) ? 0 : f.cells[y][x].dark);
+  const ranked: { x: number; y: number; d: number }[] = [];
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) ranked.push({ x, y, d: dark(x, y) });
+  ranked.sort((a, b) => b.d - a.d);
+  let pick = ranked[0];
+  if (pick.d < BLACK_SEEN) return null;
+  const below = dark(pick.x, pick.y + 1);
+  if (below >= 0.6 * pick.d) pick = { x: pick.x, y: pick.y + 1, d: below };
+  const rival = ranked.find(r => !(r.x === pick.x && Math.abs(r.y - pick.y) <= 1));
+  return { position: { x: pick.x, y: pick.y }, sure: pick.d >= BLACK_SURE && (!rival || rival.d < 0.5 * pick.d) };
+}
+
 /** Full read of a rectified board photo. */
 export function readBoard(img: RGBAImage, tiles: TileSide[]): BoardReading | null {
   const f = extractFeatures(img);
   const slots = readQuadrants(f, tiles);
   if (!slots) return null;
   const robots = readRobots(f, slots.map(s => s.tile));
-  return { slots, robots, allSure: slots.every(s => s.sure) && robots.every(r => r.sure) };
+  const black = readBlackRobot(f, slots.map(s => s.tile), robots.flatMap(r => (r.position ? [r.position] : [])));
+  return { slots, robots, black, allSure: slots.every(s => s.sure) && robots.every(r => r.sure) && (!black || black.sure) };
 }

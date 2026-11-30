@@ -128,10 +128,8 @@ export function randomizeRobotPositions(board: Board): Robot[] {
       occupied.add(`${cx},${cy}`);
     }
   }
-  // Block target positions
-  for (const t of board.targets) {
-    // Don't block targets, robots can be on them
-  }
+  // Robots never start on a diagonal (they can't come to rest there by sliding alone)
+  for (const b of board.barriers ?? []) occupied.add(`${b.x},${b.y}`);
 
   const robots: Robot[] = [];
   const colors: Array<'red' | 'blue' | 'green' | 'yellow'> = ['red', 'blue', 'green', 'yellow'];

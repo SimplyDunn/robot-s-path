@@ -1,5 +1,5 @@
 // Draws a fake "photo" of a physical board for tests: plain squares, dark walls,
-// coloured printed symbols, robots that lean into the square behind them,
+// coloured printed symbols and diagonals, robots that lean into the square behind them,
 // shot at an angle on a table with uneven light and sensor noise.
 import type { Board, Robot } from '@/engine/types';
 import { WALL_N, WALL_E, WALL_S, WALL_W } from '@/engine/types';
@@ -9,7 +9,7 @@ const INK: Record<string, [number, number, number]> = {
   red: [200, 45, 40], green: [40, 150, 65], blue: [40, 75, 190], yellow: [225, 190, 35],
 };
 const ROBOT: Record<string, [number, number, number]> = {
-  red: [215, 30, 30], green: [30, 170, 60], blue: [30, 70, 210], yellow: [240, 200, 20],
+  red: [215, 30, 30], green: [30, 170, 60], blue: [30, 70, 210], yellow: [240, 200, 20], black: [28, 28, 30],
 };
 
 function rng(seed: number) {
@@ -32,6 +32,8 @@ export function boardColour(board: Board, robots: Robot[], bx: number, by: numbe
   const w = board.cells[y][x];
   const T = 0.1;
   if ((w & WALL_E && fx > 1 - T) || (w & WALL_W && fx < T) || (w & WALL_N && fy < T) || (w & WALL_S && fy > 1 - T)) return [35, 30, 28];
+  const diag = board.barriers.find(b => b.x === x && b.y === y);
+  if (diag && Math.abs(diag.direction === '/' ? fx + fy - 1 : fx - fy) < 0.14) return INK[diag.color];
   const t = board.targets.find(g => g.x === x && g.y === y);
   if (t) {
     const dx = fx - 0.5, dy = fy - 0.5;

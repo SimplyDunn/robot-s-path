@@ -1,5 +1,5 @@
 import {
-  type Board, type Robot, type Position, type Direction,
+  type Board, type Robot, type Position, type Direction, type DiagonalDirection,
   NORTH, EAST, SOUTH, WEST,
   WALL_N, WALL_E, WALL_S, WALL_W,
 } from './types';
@@ -9,25 +9,39 @@ const DY: Record<Direction, number> = { [NORTH]: -1, [EAST]: 0, [SOUTH]: 1, [WES
 const EXIT_WALL: Record<Direction, number> = { [NORTH]: WALL_N, [EAST]: WALL_E, [SOUTH]: WALL_S, [WEST]: WALL_W };
 const ENTRY_WALL: Record<Direction, number> = { [NORTH]: WALL_S, [EAST]: WALL_W, [SOUTH]: WALL_N, [WEST]: WALL_E };
 
-export function computeSlide(
+/** New heading after hitting a diagonal: "/" runs bottom-left to top-right, "\\" top-left to bottom-right. */
+export function deflect(direction: Direction, diagonal: DiagonalDirection): Direction {
+  const map: Direction[] = diagonal === '/' ? [EAST, NORTH, WEST, SOUTH] : [WEST, SOUTH, EAST, NORTH];
+  return map[direction];
+}
+
+/**
+ * Every square a robot passes through (in order) when pushed in a direction.
+ * It slides until a wall or another robot stops it. A coloured diagonal turns
+ * it 90 degrees and it keeps going, unless the diagonal is the robot's own
+ * colour, in which case it passes straight through.
+ */
+export function computePath(
   board: Board,
   robots: Robot[],
   robotIndex: number,
   direction: Direction,
-): Position {
+): Position[] {
   const cells = board.cells;
+  const color = robots[robotIndex].color;
   let { x, y } = robots[robotIndex].position;
-  const dx = DX[direction];
-  const dy = DY[direction];
+  let dir = direction;
+  const path: Position[] = [];
 
-  while (true) {
-    if (cells[y][x] & EXIT_WALL[direction]) break;
+  // The cap only guards against a malformed board that bounces a robot in a loop.
+  for (let steps = 0; steps < 256; steps++) {
+    if (cells[y][x] & EXIT_WALL[dir]) break;
 
-    const nx = x + dx;
-    const ny = y + dy;
+    const nx = x + DX[dir];
+    const ny = y + DY[dir];
 
     if (nx < 0 || nx >= 16 || ny < 0 || ny >= 16) break;
-    if (cells[ny][nx] & ENTRY_WALL[direction]) break;
+    if (cells[ny][nx] & ENTRY_WALL[dir]) break;
 
     const blocked = robots.some(
       (r, i) => i !== robotIndex && r.position.x === nx && r.position.y === ny
@@ -36,9 +50,23 @@ export function computeSlide(
 
     x = nx;
     y = ny;
+    path.push({ x, y });
+
+    const diagonal = board.barriers?.find(b => b.x === x && b.y === y);
+    if (diagonal && diagonal.color !== color) dir = deflect(dir, diagonal.direction);
   }
 
-  return { x, y };
+  return path;
+}
+
+export function computeSlide(
+  board: Board,
+  robots: Robot[],
+  robotIndex: number,
+  direction: Direction,
+): Position {
+  const path = computePath(board, robots, robotIndex, direction);
+  return path.length ? path[path.length - 1] : { ...robots[robotIndex].position };
 }
 
 export function applyMove(
