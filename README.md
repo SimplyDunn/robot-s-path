@@ -48,6 +48,10 @@ bun run test     # vitest: board assembly, random pick, photo reading on simulat
 bun run build
 ```
 
+## Hosting
+
+`.github/workflows/deploy.yml` builds and publishes to GitHub Pages on every push to `main` (one-time setup: Settings > Pages > Source: "GitHub Actions"). The site is then at `https://<user>.github.io/robot-s-path/`; open it on a phone and choose "Add to Home Screen" to install. `VITE_BASE` sets the path the site is served from (default `/`), so any other static host works too.
+
 ## Known gaps
 
 See `roadmap.md`.
