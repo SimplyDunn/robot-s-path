@@ -6,4 +6,3 @@
 - [ ] Black robot and diagonal barriers: settings exist, not used by the solver yet.
 - [ ] Test photo scanning on real board photos and tune thresholds in `src/engine/vision/recognize.ts`.
 - [ ] Optional: find the board corners automatically (today the player drags four dots; the positions are remembered between scans).
-- [ ] Unused template leftover: `drizzle/` folder — confirm and remove.

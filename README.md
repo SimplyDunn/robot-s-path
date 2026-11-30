@@ -37,7 +37,7 @@ Rules that must hold:
 
 ## Backend
 
-None is needed. The app is a static site; scanning, solving and storage all happen on the device. A Lovable Cloud (Supabase) project is still configured (`.env`, `supabase/config.toml`, `src/integrations/supabase/`) but nothing in the app calls it. The old `scan-board` AI function was removed from the code; if it is still deployed in Lovable Cloud, delete it there.
+None is needed. The app is a static site; scanning, solving and storage all happen on the device. Nothing depends on Lovable.
 
 ## Running
 
