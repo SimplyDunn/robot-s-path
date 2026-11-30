@@ -6,7 +6,7 @@ import DirectionControls from '@/components/game/DirectionControls';
 import GameHeader from '@/components/game/GameHeader';
 import { createRandomBoard, randomizeRobotPositions, pickRandomTarget } from '@/engine/sampleData';
 import { applyMove, isGoalReached } from '@/engine/movement';
-import { solveAsync } from '@/engine/solver';
+import { solveAsync, describeResult } from '@/engine/solver';
 import type { Board, Robot, ActiveTarget, RobotColor, Direction, Move, SolverResult } from '@/engine/types';
 
 const PlayMode: React.FC = () => {
@@ -134,13 +134,16 @@ const PlayMode: React.FC = () => {
   const handleSolve = useCallback(async () => {
     if (!activeTarget || solving) return;
     setSolving(true);
-    const result = await solveAsync(board, initialRobots, activeTarget, {
-      includeBlackRobot: false,
-      includeDiagonalBarriers: false,
-      requireRicochet: true,
-    });
-    setSolverResult(result);
-    setSolving(false);
+    try {
+      const result = await solveAsync(board, initialRobots, activeTarget, {
+        includeBlackRobot: false,
+        includeDiagonalBarriers: false,
+        requireRicochet: true,
+      });
+      setSolverResult(result);
+    } finally {
+      setSolving(false);
+    }
   }, [board, initialRobots, activeTarget, solving]);
 
   const handleShowSolution = useCallback(() => {
@@ -299,9 +302,7 @@ const PlayMode: React.FC = () => {
         {/* Solver stats */}
         {solverResult && (
           <div className="text-center text-xs text-muted-foreground">
-            {solverResult.optimal
-              ? `Optimal: ${solverResult.solution.length} moves`
-              : 'No solution found'}
+            {describeResult(solverResult)}
             {' · '}{solverResult.nodesExplored.toLocaleString()} nodes
             {' · '}{solverResult.timeMs.toFixed(0)}ms
           </div>
