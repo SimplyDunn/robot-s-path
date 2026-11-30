@@ -124,7 +124,7 @@ export interface SolverResult {
   timeMs: number;
   optimal: boolean;
   /** Why the search stopped. */
-  stopReason?: 'solved' | 'no-solution' | 'depth-limit' | 'time-limit';
+  stopReason?: 'solved' | 'no-solution' | 'depth-limit' | 'time-limit' | 'memory-limit' | 'stopped';
   /** Every solution of this many moves or fewer was ruled out (or, if solved, the solution length). */
   searchedDepth?: number;
 }

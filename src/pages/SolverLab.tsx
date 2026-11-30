@@ -4,7 +4,8 @@ import { ArrowLeft, Play, Lightbulb } from 'lucide-react';
 import BoardRenderer from '@/components/game/BoardRenderer';
 import GameHeader from '@/components/game/GameHeader';
 import { createSampleBoard, randomizeRobotPositions, pickRandomTarget } from '@/engine/sampleData';
-import { solveAsync, describeResult } from '@/engine/solver';
+import { describeResult } from '@/engine/solver';
+import { useSolver, progressText } from '@/hooks/useSolver';
 import { loadRules } from '@/engine/persistence';
 import type { Board, Robot, ActiveTarget, RobotColor, SolverResult } from '@/engine/types';
 
@@ -16,15 +17,15 @@ const SolverLab: React.FC = () => {
   const [activeTarget, setActiveTarget] = useState<ActiveTarget | null>(() => pickRandomTarget(board));
   const [selectedRobot, setSelectedRobot] = useState<RobotColor | null>(null);
   const [solverResult, setSolverResult] = useState<SolverResult | null>(null);
-  const [solving, setSolving] = useState(false);
+  const solver = useSolver();
+  const solving = solver.solving;
 
   const handleSolve = useCallback(async () => {
     if (!activeTarget || solving) return;
-    setSolving(true);
-    const result = await solveAsync(board, robots, activeTarget, rules);
-    setSolverResult(result);
-    setSolving(false);
-  }, [board, robots, activeTarget, solving, rules]);
+    setSolverResult(null);
+    const result = await solver.run(board, robots, activeTarget, rules);
+    if (result.stopReason !== 'stopped') setSolverResult(result);
+  }, [board, robots, activeTarget, solving, rules, solver]);
 
   const handleRandomize = useCallback(() => {
     const newRobots = randomizeRobotPositions(board, rules.includeBlackRobot);
@@ -60,6 +61,7 @@ const SolverLab: React.FC = () => {
             <Lightbulb className="w-4 h-4" /> {solving ? 'Solving...' : 'Solve'}
           </button>
         </div>
+        {solving && <p className="text-center text-xs text-muted-foreground" aria-live="polite">{progressText(solver.progress)}</p>}
 
         {solverResult && (
           <div className="bg-card rounded-xl border border-border p-4 space-y-2">

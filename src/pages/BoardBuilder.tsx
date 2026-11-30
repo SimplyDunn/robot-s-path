@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Camera, Check, Lightbulb, Play, Shuffle } from 'lucide-react';
+import { ArrowLeft, Camera, Check, Lightbulb, Play, Shuffle, Square } from 'lucide-react';
 import BoardRenderer from '@/components/game/BoardRenderer';
 import BoardScanner from '@/components/game/BoardScanner';
 import type { BoardReading } from '@/engine/vision/recognize';
@@ -8,7 +8,8 @@ import { DEFAULT_TILES } from '@/engine/defaultTiles';
 import { assembleBoard, hasFullTargetSet } from '@/engine/boardAssembly';
 import { loadRules, loadSettings, loadTileLibrary, saveSettings } from '@/engine/persistence';
 import { randomizeRobotPositions } from '@/engine/sampleData';
-import { solveAsync, describeResult } from '@/engine/solver';
+import { describeResult } from '@/engine/solver';
+import { useSolver, progressText } from '@/hooks/useSolver';
 import { DIR_NAMES, robotColorsFor } from '@/engine/types';
 import type { ActiveTarget, Robot, RobotColor, SolverResult, TileSide } from '@/engine/types';
 
@@ -47,7 +48,11 @@ const BoardBuilder: React.FC = () => {
   const [placing, setPlacing] = useState<RobotColor | 'target'>('red');
   const [target, setTarget] = useState<ActiveTarget | null>(null);
   const [result, setResult] = useState<SolverResult | null>(null);
-  const [solving, setSolving] = useState(false);
+  const solver = useSolver();
+  const solving = solver.solving;
+  // A change to the board, robots or target makes a running solve out of date.
+  const { stop: stopSolver } = solver;
+  useEffect(() => { stopSolver(); }, [board, robots, target, stopSolver]);
   const [scanFile, setScanFile] = useState<File | null>(null);
   const [scanMsg, setScanMsg] = useState<string | null>(null);
   const [scanPhoto, setScanPhoto] = useState<string | null>(null);
@@ -139,9 +144,9 @@ const BoardBuilder: React.FC = () => {
 
   const handleSolve = async () => {
     if (!target) return;
-    setSolving(true);
-    setResult(await solveAsync(board, robots, target, rules));
-    setSolving(false);
+    setResult(null);
+    const r = await solver.run(board, robots, target, rules);
+    if (r.stopReason !== 'stopped') setResult(r);
   };
 
   // Like the real game: robots stay where the solution left them, then a new target is chosen.
@@ -266,14 +271,22 @@ const BoardBuilder: React.FC = () => {
           <button className={`${btn} bg-secondary text-secondary-foreground`} onClick={() => { setRobots(randomizeRobotPositions(board, rules.includeBlackRobot)); setUnsureRobots([]); setResult(null); }}>
             <Shuffle className="w-4 h-4" /> Random robots
           </button>
-          <button className={`${btn} bg-secondary text-secondary-foreground`} disabled={!target || solving} onClick={handleSolve}>
-            <Lightbulb className="w-4 h-4" /> {solving ? 'Solving…' : 'Best solution'}
-          </button>
+          {solving ? (
+            <button className={`${btn} bg-secondary text-secondary-foreground`} onClick={solver.stop}>
+              <Square className="w-4 h-4" /> Stop
+            </button>
+          ) : (
+            <button className={`${btn} bg-secondary text-secondary-foreground`} disabled={!target} onClick={handleSolve}>
+              <Lightbulb className="w-4 h-4" /> Best solution
+            </button>
+          )}
           <button className={`${btn} bg-primary text-primary-foreground`} disabled={!target}
             onClick={() => navigate('/play', { state: { board, robots, target } })}>
             <Play className="w-4 h-4" /> Play this
           </button>
         </div>
+
+        {solving && <p className="text-center text-sm text-muted-foreground" aria-live="polite">{progressText(solver.progress)}</p>}
 
         {result && (
           <div className="bg-card border border-border rounded-xl p-3 text-sm">
