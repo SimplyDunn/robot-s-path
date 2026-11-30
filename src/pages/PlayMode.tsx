@@ -1,12 +1,13 @@
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { ArrowLeft, RotateCcw, Undo2, Shuffle, Eye, Lightbulb, Trophy, LayoutGrid } from 'lucide-react';
+import { ArrowLeft, RotateCcw, Undo2, Shuffle, Eye, Lightbulb, Trophy, LayoutGrid, Square } from 'lucide-react';
 import BoardRenderer from '@/components/game/BoardRenderer';
 import DirectionControls from '@/components/game/DirectionControls';
 import GameHeader from '@/components/game/GameHeader';
 import { createRandomBoard, randomizeRobotPositions, pickRandomTarget } from '@/engine/sampleData';
 import { applyMove, isGoalReached } from '@/engine/movement';
 import { solveAsync, describeResult } from '@/engine/solver';
+import { useSolver, progressText } from '@/hooks/useSolver';
 import { loadRules } from '@/engine/persistence';
 import type { Board, Robot, ActiveTarget, RobotColor, Direction, Move, SolverResult } from '@/engine/types';
 
@@ -26,14 +27,16 @@ const PlayMode: React.FC = () => {
   const [startTime] = useState(Date.now());
   const [solved, setSolved] = useState(false);
   const [solverResult, setSolverResult] = useState<SolverResult | null>(null);
-  const [solving, setSolving] = useState(false);
+  const solver = useSolver();
+  const solving = solver.solving;
   const [showSolution, setShowSolution] = useState(false);
   const [solutionStep, setSolutionStep] = useState(0);
 
   // Each reset, new target or new board starts a new attempt. A solver answer that
   // arrives for an earlier attempt is dropped instead of showing up on the wrong puzzle.
   const attempt = useRef(0);
-  const newAttempt = useCallback(() => { attempt.current++; setChecking(false); setSolving(false); }, []);
+  const { stop: stopSolver } = solver;
+  const newAttempt = useCallback(() => { attempt.current++; setChecking(false); stopSolver(); }, [stopSolver]);
 
   // Check win condition
   useEffect(() => {
@@ -44,7 +47,7 @@ const PlayMode: React.FC = () => {
       if (!showSolution) {
         const mine = attempt.current;
         setChecking(true);
-        solveAsync(board, initialRobots, activeTarget, rules).then(res => { if (attempt.current === mine) setOptimal(res); })
+        solveAsync(board, initialRobots, activeTarget, rules, { timeLimitMs: 15_000 }).then(res => { if (attempt.current === mine) setOptimal(res); })
           .catch(() => { /* the comparison is optional */ })
           .finally(() => { if (attempt.current === mine) setChecking(false); });
       }
@@ -146,14 +149,9 @@ const PlayMode: React.FC = () => {
   const handleSolve = useCallback(async () => {
     if (!activeTarget || solving) return;
     const mine = attempt.current;
-    setSolving(true);
-    try {
-      const result = await solveAsync(board, initialRobots, activeTarget, rules);
-      if (attempt.current === mine) setSolverResult(result);
-    } finally {
-      if (attempt.current === mine) setSolving(false);
-    }
-  }, [board, initialRobots, activeTarget, solving, rules]);
+    const result = await solver.run(board, initialRobots, activeTarget, rules);
+    if (attempt.current === mine && result.stopReason !== 'stopped') setSolverResult(result);
+  }, [board, initialRobots, activeTarget, solving, rules, solver]);
 
   const handleShowSolution = useCallback(() => {
     if (!solverResult || solverResult.solution.length === 0) return;
@@ -293,9 +291,15 @@ const PlayMode: React.FC = () => {
           <button className={btnClass} onClick={handleNewBoard}>
             <LayoutGrid className="w-4 h-4" /> New board
           </button>
-          <button className={btnClass} onClick={handleSolve} disabled={solving || !activeTarget}>
-            <Lightbulb className="w-4 h-4" /> {solving ? 'Solving...' : 'Solve'}
-          </button>
+          {solving ? (
+            <button className={btnClass} onClick={solver.stop}>
+              <Square className="w-4 h-4" /> Stop
+            </button>
+          ) : (
+            <button className={btnClass} onClick={handleSolve} disabled={!activeTarget}>
+              <Lightbulb className="w-4 h-4" /> Solve
+            </button>
+          )}
           {solverResult && solverResult.solution.length > 0 && (
             <button className={btnClass} onClick={showSolution ? handleNextStep : handleShowSolution}>
               <Eye className="w-4 h-4" />
@@ -307,6 +311,10 @@ const PlayMode: React.FC = () => {
             </button>
           )}
         </div>
+
+        {solving && (
+          <div className="text-center text-xs text-muted-foreground" aria-live="polite">{progressText(solver.progress)}</div>
+        )}
 
         {/* Solver stats */}
         {solverResult && (
