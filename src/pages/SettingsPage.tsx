@@ -21,7 +21,7 @@ const SettingsPage: React.FC = () => {
 
   const items: Array<{ key: keyof GameSettings; label: string; desc: string }> = [
     { key: 'requireRicochet', label: 'Require Ricochet', desc: 'Solution must include at least one direction change' },
-    { key: 'includeBlackRobot', label: 'Black Robot', desc: 'Enable 5th robot variant (advanced)' },
+    { key: 'includeBlackRobot', label: 'Black Robot', desc: 'Add the black robot as a 5th piece. It can block and help other robots, but can only win the wild (swirl) target' },
     { key: 'includeDiagonalBarriers', label: 'Diagonal Barriers', desc: 'Enable colored diagonal bounce barriers' },
     { key: 'haptics', label: 'Haptics', desc: 'Vibration feedback on moves (if supported)' },
     { key: 'showTimer', label: 'Show Timer', desc: 'Display elapsed time during play' },

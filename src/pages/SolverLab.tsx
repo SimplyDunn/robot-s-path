@@ -5,12 +5,14 @@ import BoardRenderer from '@/components/game/BoardRenderer';
 import GameHeader from '@/components/game/GameHeader';
 import { createSampleBoard, randomizeRobotPositions, pickRandomTarget } from '@/engine/sampleData';
 import { solveAsync, describeResult } from '@/engine/solver';
+import { loadRules } from '@/engine/persistence';
 import type { Board, Robot, ActiveTarget, RobotColor, SolverResult } from '@/engine/types';
 
 const SolverLab: React.FC = () => {
   const navigate = useNavigate();
   const [board] = useState<Board>(() => createSampleBoard());
-  const [robots, setRobots] = useState<Robot[]>(() => randomizeRobotPositions(board));
+  const [rules] = useState(loadRules);
+  const [robots, setRobots] = useState<Robot[]>(() => randomizeRobotPositions(board, rules.includeBlackRobot));
   const [activeTarget, setActiveTarget] = useState<ActiveTarget | null>(() => pickRandomTarget(board));
   const [selectedRobot, setSelectedRobot] = useState<RobotColor | null>(null);
   const [solverResult, setSolverResult] = useState<SolverResult | null>(null);
@@ -19,21 +21,17 @@ const SolverLab: React.FC = () => {
   const handleSolve = useCallback(async () => {
     if (!activeTarget || solving) return;
     setSolving(true);
-    const result = await solveAsync(board, robots, activeTarget, {
-      includeBlackRobot: false,
-      includeDiagonalBarriers: false,
-      requireRicochet: true,
-    });
+    const result = await solveAsync(board, robots, activeTarget, rules);
     setSolverResult(result);
     setSolving(false);
-  }, [board, robots, activeTarget, solving]);
+  }, [board, robots, activeTarget, solving, rules]);
 
   const handleRandomize = useCallback(() => {
-    const newRobots = randomizeRobotPositions(board);
+    const newRobots = randomizeRobotPositions(board, rules.includeBlackRobot);
     setRobots(newRobots);
     setActiveTarget(pickRandomTarget(board));
     setSolverResult(null);
-  }, [board]);
+  }, [board, rules]);
 
   return (
     <div className="min-h-screen bg-background flex flex-col">

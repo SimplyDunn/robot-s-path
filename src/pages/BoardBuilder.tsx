@@ -6,16 +6,19 @@ import BoardScanner from '@/components/game/BoardScanner';
 import type { BoardReading } from '@/engine/vision/recognize';
 import { DEFAULT_TILES } from '@/engine/defaultTiles';
 import { assembleBoard, hasFullTargetSet } from '@/engine/boardAssembly';
-import { loadTileLibrary } from '@/engine/persistence';
+import { loadRules, loadSettings, loadTileLibrary, saveSettings } from '@/engine/persistence';
 import { randomizeRobotPositions } from '@/engine/sampleData';
 import { solveAsync, describeResult } from '@/engine/solver';
-import { DIR_NAMES, ROBOT_COLORS } from '@/engine/types';
+import { DIR_NAMES, robotColorsFor } from '@/engine/types';
 import type { ActiveTarget, Robot, RobotColor, SolverResult, TileSide } from '@/engine/types';
 
 const SLOT_NAMES = ['Top left', 'Top right', 'Bottom right', 'Bottom left'];
 const HSL: Record<string, string> = {
   red: 'hsl(0, 85%, 55%)', blue: 'hsl(220, 85%, 55%)', green: 'hsl(145, 70%, 45%)', yellow: 'hsl(45, 95%, 55%)',
+  black: 'hsl(0, 0%, 12%)',
 };
+/** Text colour for a robot's name; black text would vanish on the dark card. */
+const textColour = (c: RobotColor) => (c === 'black' ? 'hsl(0, 0%, 72%)' : HSL[c]);
 
 const BoardBuilder: React.FC = () => {
   const navigate = useNavigate();
@@ -27,7 +30,9 @@ const BoardBuilder: React.FC = () => {
   const [slots, setSlots] = useState<string[]>(() => tiles.slice(0, 4).map(t => t.id));
   const chosen = slots.map(id => tiles.find(t => t.id === id)).filter(Boolean) as TileSide[];
   const board = useMemo(() => assembleBoard(chosen), [slots.join()]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [robots, setRobots] = useState<Robot[]>(() => randomizeRobotPositions(board));
+  const [rules, setRules] = useState(loadRules);
+  const colours = robotColorsFor(rules.includeBlackRobot);
+  const [robots, setRobots] = useState<Robot[]>(() => randomizeRobotPositions(board, rules.includeBlackRobot));
   const [placing, setPlacing] = useState<RobotColor | 'target'>('red');
   const [target, setTarget] = useState<ActiveTarget | null>(null);
   const [result, setResult] = useState<SolverResult | null>(null);
@@ -49,13 +54,17 @@ const BoardBuilder: React.FC = () => {
     });
     setRobots(nextRobots);
     setTarget(null); setResult(null);
-    const robotsToCheck = reading.robots.filter(r => !r.sure).map(r => r.color);
+    const robotsToCheck: RobotColor[] = reading.robots.filter(r => !r.sure).map(r => r.color);
+    // The photo reader doesn't look for the black robot yet, so always ask where it is.
+    if (nextRobots.some(r => r.color === 'black') && !reading.robots.some(r => (r.color as RobotColor) === 'black')) {
+      robotsToCheck.push('black');
+    }
     const slotsToCheck = reading.slots.flatMap((s, i) => (s.sure ? [] : [i]));
     setUnsureRobots(robotsToCheck);
     setUnsureSlots(slotsToCheck);
     setPlacing(robotsToCheck[0] ?? 'target');
-    if (reading.allSure) {
-      setScanMsg(`Read ${reading.slots.map(s => s.tile.name).join(', ')} and all four robots. Tap the target symbol.`);
+    if (robotsToCheck.length === 0 && slotsToCheck.length === 0) {
+      setScanMsg(`Read ${reading.slots.map(s => s.tile.name).join(', ')} and all ${nextRobots.length} robots. Tap the target symbol.`);
     } else {
       const parts: string[] = [];
       if (slotsToCheck.length) parts.push(`check the ${slotsToCheck.map(i => SLOT_NAMES[i].toLowerCase()).join(', ')} board side${slotsToCheck.length > 1 ? 's' : ''} (highlighted)`);
@@ -101,14 +110,14 @@ const BoardBuilder: React.FC = () => {
       setPlacing(rest[0] ?? 'target');
       return;
     }
-    const next = ROBOT_COLORS[ROBOT_COLORS.indexOf(placing) + 1];
+    const next = colours[colours.indexOf(placing) + 1];
     setPlacing(next ?? 'target');
   };
 
   const handleSolve = async () => {
     if (!target) return;
     setSolving(true);
-    setResult(await solveAsync(board, robots, target, { includeBlackRobot: false, includeDiagonalBarriers: false, requireRicochet: true }));
+    setResult(await solveAsync(board, robots, target, rules));
     setSolving(false);
   };
 
@@ -121,6 +130,25 @@ const BoardBuilder: React.FC = () => {
     }));
     setTarget(null); setResult(null); setPlacing('target');
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  // Physical sets differ: let the player add or remove the black robot right here.
+  const toggleBlack = () => {
+    const on = !rules.includeBlackRobot;
+    saveSettings({ ...loadSettings(), includeBlackRobot: on });
+    setRules({ ...rules, includeBlackRobot: on });
+    setResult(null);
+    if (on) {
+      const taken = new Set(robots.map(r => `${r.position.x},${r.position.y}`));
+      const free = Array.from({ length: 256 }, (_, i) => ({ x: i % 16, y: Math.floor(i / 16) }))
+        .filter(p => !taken.has(`${p.x},${p.y}`) && !((p.x === 7 || p.x === 8) && (p.y === 7 || p.y === 8)));
+      setRobots([...robots, { color: 'black', position: free[Math.floor(Math.random() * free.length)] }]);
+      setPlacing('black');
+    } else {
+      setRobots(robots.filter(r => r.color !== 'black'));
+      setUnsureRobots(prev => prev.filter(c => c !== 'black'));
+      if (placing === 'black') setPlacing('target');
+    }
   };
 
   const duplicatePiece = new Set(slots.map(pieceOf)).size < 4;
@@ -193,9 +221,9 @@ const BoardBuilder: React.FC = () => {
       <div className="px-3 pb-4 space-y-3 max-w-[500px] mx-auto w-full">
         <div className="flex items-center justify-center gap-2 flex-wrap">
           <span className="text-xs text-muted-foreground">Tap board to place:</span>
-          {ROBOT_COLORS.map(c => (
+          {colours.map(c => (
             <button key={c} onClick={() => setPlacing(c)} aria-label={`Place ${c} robot`}
-              className={`w-9 h-9 rounded-full border-2 ${placing === c ? 'border-foreground scale-110' : 'border-transparent'}`}
+              className={`w-9 h-9 rounded-full border-2 ${placing === c ? 'border-foreground scale-110' : c === 'black' ? 'border-muted-foreground/60' : 'border-transparent'}`}
               style={{ background: HSL[c] }} />
           ))}
           <button onClick={() => setPlacing('target')}
@@ -203,12 +231,15 @@ const BoardBuilder: React.FC = () => {
             Target
           </button>
         </div>
+        <button onClick={toggleBlack} className="mx-auto block text-xs text-muted-foreground underline">
+          {rules.includeBlackRobot ? 'Remove the black robot (my set has no black robot)' : 'Add the black robot'}
+        </button>
         <p className="text-xs text-center text-muted-foreground">
           {placing === 'target' ? (target ? 'Target chosen. Tap another symbol to change it.' : 'Tap a symbol on the board to choose the target.') : `Tap where the ${placing} robot is.`}
         </p>
 
         <div className="flex justify-center gap-2 flex-wrap">
-          <button className={`${btn} bg-secondary text-secondary-foreground`} onClick={() => { setRobots(randomizeRobotPositions(board)); setUnsureRobots([]); setResult(null); }}>
+          <button className={`${btn} bg-secondary text-secondary-foreground`} onClick={() => { setRobots(randomizeRobotPositions(board, rules.includeBlackRobot)); setUnsureRobots([]); setResult(null); }}>
             <Shuffle className="w-4 h-4" /> Random robots
           </button>
           <button className={`${btn} bg-secondary text-secondary-foreground`} disabled={!target || solving} onClick={handleSolve}>
@@ -227,7 +258,7 @@ const BoardBuilder: React.FC = () => {
                 <p className="font-semibold text-foreground mb-1">Best: {result.solution.length} moves</p>
                 <ol className="list-decimal list-inside text-muted-foreground space-y-0.5">
                   {result.solution.map((m, i) => (
-                    <li key={i}><span style={{ color: HSL[m.robotColor] }} className="font-semibold capitalize">{m.robotColor}</span> {DIR_NAMES[m.direction]}</li>
+                    <li key={i}><span style={{ color: textColour(m.robotColor) }} className="font-semibold capitalize">{m.robotColor}</span> {DIR_NAMES[m.direction]}</li>
                   ))}
                 </ol>
                 <button onClick={nextRound} className={`${btn} bg-primary text-primary-foreground mt-3 w-full`}>
