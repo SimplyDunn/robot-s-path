@@ -1,2 +1,3 @@
 - Default board sides 1B–4B are transcribed from the user's photo in src/engine/defaultTiles.ts; random boards use pickRandomQuadrants. Why: one side per physical piece, and every board must have all 16 colour/symbol targets plus the vortex.
 - Board Builder hands a set-up game to Play via router state {board, robots, target}. Why: lets the app check in-person positions without saving anything.
+- Photo scanning: on-device, src/engine/vision/. Matches known sides instead of reading walls, flags anything unsure for the player. Why: no AI cost, works offline, and a few known layouts are far easier to tell apart than reading arbitrary walls.

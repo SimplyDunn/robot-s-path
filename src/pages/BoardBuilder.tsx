@@ -1,7 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Lightbulb, Play, Shuffle } from 'lucide-react';
+import { ArrowLeft, Camera, Check, Lightbulb, Play, Shuffle } from 'lucide-react';
 import BoardRenderer from '@/components/game/BoardRenderer';
+import BoardScanner from '@/components/game/BoardScanner';
+import type { BoardReading } from '@/engine/vision/recognize';
 import { DEFAULT_TILES } from '@/engine/defaultTiles';
 import { assembleBoard, hasFullTargetSet } from '@/engine/boardAssembly';
 import { loadTileLibrary } from '@/engine/persistence';
@@ -30,10 +32,55 @@ const BoardBuilder: React.FC = () => {
   const [target, setTarget] = useState<ActiveTarget | null>(null);
   const [result, setResult] = useState<SolverResult | null>(null);
   const [solving, setSolving] = useState(false);
+  const [scanFile, setScanFile] = useState<File | null>(null);
+  const [scanMsg, setScanMsg] = useState<string | null>(null);
+  const [scanPhoto, setScanPhoto] = useState<string | null>(null);
+  // What the photo reader wasn't sure about, until the player confirms or fixes it.
+  const [unsureRobots, setUnsureRobots] = useState<RobotColor[]>([]);
+  const [unsureSlots, setUnsureSlots] = useState<number[]>([]);
+
+  const handleReading = (reading: BoardReading, photo: string) => {
+    setScanFile(null);
+    setScanPhoto(photo);
+    setSlots(reading.slots.map(s => s.tile.id));
+    const nextRobots = robots.map(r => {
+      const seen = reading.robots.find(x => x.color === r.color)?.position;
+      return seen ? { ...r, position: seen } : r;
+    });
+    setRobots(nextRobots);
+    setTarget(null); setResult(null);
+    const robotsToCheck = reading.robots.filter(r => !r.sure).map(r => r.color);
+    const slotsToCheck = reading.slots.flatMap((s, i) => (s.sure ? [] : [i]));
+    setUnsureRobots(robotsToCheck);
+    setUnsureSlots(slotsToCheck);
+    setPlacing(robotsToCheck[0] ?? 'target');
+    if (reading.allSure) {
+      setScanMsg(`Read ${reading.slots.map(s => s.tile.name).join(', ')} and all four robots. Tap the target symbol.`);
+    } else {
+      const parts: string[] = [];
+      if (slotsToCheck.length) parts.push(`check the ${slotsToCheck.map(i => SLOT_NAMES[i].toLowerCase()).join(', ')} board side${slotsToCheck.length > 1 ? 's' : ''} (highlighted)`);
+      if (robotsToCheck.length) parts.push(`check the robots marked "?": tap one if it is right, or tap its real square`);
+      setScanMsg(`Not sure about everything. Please ${parts.join(', and ')}. Compare with your photo below.`);
+    }
+  };
+
+  // Tapping a "?" robot confirms it is where the reader put it.
+  const handleRobotTap = (c: RobotColor) => {
+    if (!unsureRobots.includes(c)) return setPlacing(c);
+    const rest = unsureRobots.filter(x => x !== c);
+    setUnsureRobots(rest);
+    setPlacing(rest[0] ?? 'target');
+  };
+
+  const confirmScan = () => {
+    setUnsureRobots([]); setUnsureSlots([]); setPlacing('target');
+    setScanMsg('Board confirmed. Tap the target symbol.');
+  };
 
   const pieceOf = (id: string) => { const t = tiles.find(x => x.id === id); return t?.pieceId ?? id; };
   const setSlot = (i: number, id: string) => {
     setSlots(prev => prev.map((s, j) => (j === i ? id : s)));
+    setUnsureSlots(prev => prev.filter(j => j !== i));
     setTarget(null); setResult(null);
   };
 
@@ -47,6 +94,13 @@ const BoardBuilder: React.FC = () => {
     if ((x === 7 || x === 8) && (y === 7 || y === 8)) return;
     if (robots.some(r => r.position.x === x && r.position.y === y)) return;
     setRobots(prev => prev.map(r => (r.color === placing ? { ...r, position: { x, y } } : r)));
+    if (unsureRobots.length) {
+      // After a scan, step through only the robots that still need checking.
+      const rest = unsureRobots.filter(c => c !== placing);
+      setUnsureRobots(rest);
+      setPlacing(rest[0] ?? 'target');
+      return;
+    }
     const next = ROBOT_COLORS[ROBOT_COLORS.indexOf(placing) + 1];
     setPlacing(next ?? 'target');
   };
@@ -56,6 +110,17 @@ const BoardBuilder: React.FC = () => {
     setSolving(true);
     setResult(await solveAsync(board, robots, target, { includeBlackRobot: false, includeDiagonalBarriers: false, requireRicochet: true }));
     setSolving(false);
+  };
+
+  // Like the real game: robots stay where the solution left them, then a new target is chosen.
+  const nextRound = () => {
+    if (!result) return;
+    setRobots(prev => prev.map(r => {
+      const last = [...result.solution].reverse().find(m => m.robotColor === r.color);
+      return last ? { ...r, position: { ...last.to } } : r;
+    }));
+    setTarget(null); setResult(null); setPlacing('target');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const duplicatePiece = new Set(slots.map(pieceOf)).size < 4;
@@ -71,12 +136,33 @@ const BoardBuilder: React.FC = () => {
         <div className="w-11" />
       </div>
 
-      <div className="px-3 pt-1 grid grid-cols-2 gap-2 max-w-[500px] mx-auto w-full">
+      <div className="px-3 pb-2 max-w-[500px] mx-auto w-full">
+        <div className="flex gap-2">
+          <label className="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl bg-primary text-primary-foreground font-semibold cursor-pointer active:scale-95 transition-all">
+            <Camera className="w-5 h-5" /> Take photo
+            <input type="file" accept="image/*" capture="environment" className="hidden"
+              onChange={e => { const f = e.target.files?.[0]; if (f) setScanFile(f); e.target.value = ''; }} />
+          </label>
+          <label className="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl bg-secondary text-secondary-foreground font-semibold cursor-pointer active:scale-95 transition-all">
+            Upload photo
+            <input type="file" accept="image/*" className="hidden"
+              onChange={e => { const f = e.target.files?.[0]; if (f) setScanFile(f); e.target.value = ''; }} />
+          </label>
+        </div>
+        {scanMsg && <p className={`text-xs text-center mt-1 ${unsureRobots.length || unsureSlots.length ? 'text-warning' : 'text-muted-foreground'}`}>{scanMsg}</p>}
+        {(unsureRobots.length > 0 || unsureSlots.length > 0) && (
+          <button onClick={confirmScan} className="mt-1 mx-auto flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-secondary text-secondary-foreground text-xs font-semibold">
+            <Check className="w-4 h-4" /> It all looks right
+          </button>
+        )}
+      </div>
+
+      <div className="px-3 grid grid-cols-2 gap-2 max-w-[500px] mx-auto w-full">
         {SLOT_NAMES.map((name, i) => (
           <label key={name} className="text-xs text-muted-foreground">
             {name}
             <select value={slots[i]} onChange={e => setSlot(i, e.target.value)} aria-label={`${name} quadrant`}
-              className="mt-1 w-full rounded-lg bg-secondary text-foreground px-2 py-2 text-sm">
+              className={`mt-1 w-full rounded-lg bg-secondary text-foreground px-2 py-2 text-sm ${unsureSlots.includes(i) ? 'ring-2 ring-warning' : ''}`}>
               {tiles.map(t => (
                 <option key={t.id} value={t.id}
                   disabled={t.id !== slots[i] && slots.some((s, j) => j !== i && pieceOf(s) === (t.pieceId ?? t.id))}>
@@ -95,7 +181,13 @@ const BoardBuilder: React.FC = () => {
 
       <div className="px-3 py-3">
         <BoardRenderer board={board} robots={robots} activeTarget={target} selectedRobot={placing === 'target' ? null : placing}
-          onRobotSelect={setPlacing} onCellTap={handleCellTap} />
+          onRobotSelect={handleRobotTap} onCellTap={handleCellTap} flaggedRobots={unsureRobots} />
+        {scanPhoto && (
+          <details className="max-w-[520px] mx-auto mt-2 text-xs text-muted-foreground">
+            <summary className="cursor-pointer text-center">Compare with your photo</summary>
+            <img src={scanPhoto} alt="Your board photo, straightened" className="w-full rounded-xl mt-2" />
+          </details>
+        )}
       </div>
 
       <div className="px-3 pb-4 space-y-3 max-w-[500px] mx-auto w-full">
@@ -116,7 +208,7 @@ const BoardBuilder: React.FC = () => {
         </p>
 
         <div className="flex justify-center gap-2 flex-wrap">
-          <button className={`${btn} bg-secondary text-secondary-foreground`} onClick={() => { setRobots(randomizeRobotPositions(board)); setResult(null); }}>
+          <button className={`${btn} bg-secondary text-secondary-foreground`} onClick={() => { setRobots(randomizeRobotPositions(board)); setUnsureRobots([]); setResult(null); }}>
             <Shuffle className="w-4 h-4" /> Random robots
           </button>
           <button className={`${btn} bg-secondary text-secondary-foreground`} disabled={!target || solving} onClick={handleSolve}>
@@ -138,13 +230,18 @@ const BoardBuilder: React.FC = () => {
                     <li key={i}><span style={{ color: HSL[m.robotColor] }} className="font-semibold capitalize">{m.robotColor}</span> {DIR_NAMES[m.direction]}</li>
                   ))}
                 </ol>
+                <button onClick={nextRound} className={`${btn} bg-primary text-primary-foreground mt-3 w-full`}>
+                  Next round: move robots there, pick a new target
+                </button>
               </>
             ) : <p className="text-muted-foreground">No solution found.</p>}
           </div>
         )}
       </div>
+      {scanFile && <BoardScanner file={scanFile} tiles={tiles} onRead={handleReading} onCancel={() => setScanFile(null)} />}
     </div>
   );
 };
 
 export default BoardBuilder;
+
