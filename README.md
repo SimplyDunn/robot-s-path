@@ -59,3 +59,7 @@ bun run build
 ## Known gaps
 
 See `roadmap.md`.
+
+## Android app
+
+The same app is packed as an Android app with Capacitor (`android/` folder, `capacitor.config.ts`). GitHub Actions builds it on every push ("Android app" workflow). See [ANDROID.md](ANDROID.md) for testing on a phone and publishing to Google Play.

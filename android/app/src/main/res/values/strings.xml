@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Robot\'s Path</string>
+    <string name="title_activity_main">Robot\'s Path</string>
+    <string name="package_name">io.github.simplydunn.robotspath</string>
+    <string name="custom_url_scheme">io.github.simplydunn.robotspath</string>
+</resources>
