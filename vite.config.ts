@@ -4,7 +4,9 @@ import path from "path";
 import { VitePWA } from "vite-plugin-pwa";
 
 // VITE_BASE is the path the site is served from, e.g. "/robot-s-path/" on GitHub Pages. Defaults to the domain root.
-export default defineConfig(() => ({
+// "--mode android" builds the copy packed inside the Android app: the files ship with the app, so the
+// offline service worker (VitePWA) is left out, otherwise it could keep showing an old version after an update.
+export default defineConfig(({ mode }) => ({
   base: process.env.VITE_BASE ?? "/",
   server: {
     host: "::",
@@ -15,7 +17,13 @@ export default defineConfig(() => ({
   },
   plugins: [
     react(),
-    VitePWA({
+    // In the Android app, keep the page clear of the phone's status bar and navigation bar
+    // (with "viewport-fit=cover" the page would be drawn underneath them).
+    mode === "android" && {
+      name: "android-safe-area",
+      transformIndexHtml: (html: string) => html.replace(", viewport-fit=cover", ""),
+    },
+    mode !== "android" && VitePWA({
       registerType: "autoUpdate",
       manifest: {
         name: "Ricochet Robots",
@@ -35,7 +43,7 @@ export default defineConfig(() => ({
         globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2}"],
       },
     }),
-  ],
+  ].filter(Boolean),
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),
