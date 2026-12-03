@@ -54,6 +54,9 @@ const BoardBuilder: React.FC = () => {
   const { stop: stopSolver } = solver;
   useEffect(() => { stopSolver(); }, [board, robots, target, stopSolver]);
   const [scanFile, setScanFile] = useState<File | null>(null);
+  // The last photo, kept so the player can redo it with hand-placed corners.
+  const [lastScan, setLastScan] = useState<File | null>(null);
+  const [manualScan, setManualScan] = useState(false);
   const [scanMsg, setScanMsg] = useState<string | null>(null);
   const [scanPhoto, setScanPhoto] = useState<string | null>(null);
   // What the photo reader wasn't sure about, until the player confirms or fixes it.
@@ -61,6 +64,7 @@ const BoardBuilder: React.FC = () => {
   const [unsureSlots, setUnsureSlots] = useState<number[]>([]);
 
   const handleReading = (reading: BoardReading, photo: string) => {
+    setLastScan(scanFile);
     setScanFile(null);
     setScanPhoto(photo);
     setSlots(reading.slots.map(s => s.tile.id));
@@ -198,12 +202,12 @@ const BoardBuilder: React.FC = () => {
           <label className="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl bg-primary text-primary-foreground font-semibold cursor-pointer active:scale-95 transition-all">
             <Camera className="w-5 h-5" /> Take photo
             <input type="file" accept="image/*" capture="environment" className="hidden"
-              onChange={e => { const f = e.target.files?.[0]; if (f) setScanFile(f); e.target.value = ''; }} />
+              onChange={e => { const f = e.target.files?.[0]; if (f) { setManualScan(false); setScanFile(f); } e.target.value = ''; }} />
           </label>
           <label className="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl bg-secondary text-secondary-foreground font-semibold cursor-pointer active:scale-95 transition-all">
             Upload photo
             <input type="file" accept="image/*" className="hidden"
-              onChange={e => { const f = e.target.files?.[0]; if (f) setScanFile(f); e.target.value = ''; }} />
+              onChange={e => { const f = e.target.files?.[0]; if (f) { setManualScan(false); setScanFile(f); } e.target.value = ''; }} />
           </label>
         </div>
         {scanMsg && <p className={`text-xs text-center mt-1 ${unsureRobots.length || unsureSlots.length ? 'text-warning' : 'text-muted-foreground'}`}>{scanMsg}</p>}
@@ -244,6 +248,12 @@ const BoardBuilder: React.FC = () => {
             <summary className="cursor-pointer text-center">Compare with your photo</summary>
             <img src={scanPhoto} alt="Your board photo, straightened" className="w-full rounded-xl mt-2" />
           </details>
+        )}
+        {scanPhoto && lastScan && (
+          <button onClick={() => { setManualScan(true); setScanFile(lastScan); }}
+            className="block mx-auto mt-1 text-xs text-muted-foreground underline">
+            Board read wrong? Set the corners by hand
+          </button>
         )}
       </div>
 
@@ -306,7 +316,7 @@ const BoardBuilder: React.FC = () => {
           </div>
         )}
       </div>
-      {scanFile && <BoardScanner file={scanFile} tiles={tiles} onRead={handleReading} onCancel={() => setScanFile(null)} />}
+      {scanFile && <BoardScanner key={`${scanFile.name}-${scanFile.lastModified}-${manualScan}`} file={scanFile} tiles={tiles} manual={manualScan} onRead={handleReading} onCancel={() => setScanFile(null)} />}
     </div>
   );
 };

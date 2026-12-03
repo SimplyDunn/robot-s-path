@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { X, ScanLine } from 'lucide-react';
 import { applyH, rectify, refineGrid, squareToQuad, type Corners, type Point, type RGBAImage } from '@/engine/vision/image';
 import { readBoard, type BoardReading } from '@/engine/vision/recognize';
+import { findBoard } from '@/engine/vision/locate';
 import type { TileSide } from '@/engine/types';
 
 const MAX_SIDE = 1400;
@@ -13,6 +14,8 @@ interface Props {
   tiles: TileSide[];
   onRead: (reading: BoardReading, straightenedPhoto: string) => void;
   onCancel: () => void;
+  /** Skip the automatic search and go straight to the corner dots. */
+  manual?: boolean;
 }
 
 /** Corners as fractions of the photo, remembered so repeat scans from the same spot need no dragging. */
@@ -37,15 +40,19 @@ function toDataUrl(img: RGBAImage): string {
 }
 
 /**
- * Full-screen step: show the photo, let the player drag four dots onto the
- * board's outer corners (a 16×16 grid preview shows the fit), then read it on
- * the device. Nothing is uploaded.
+ * Full-screen step: find the board in the photo and read it, all on the device
+ * (nothing is uploaded). When the board can't be found for certain, the player
+ * drags four dots onto its outer corners instead; a 16×16 grid preview shows
+ * the fit.
  */
-const BoardScanner: React.FC<Props> = ({ file, tiles, onRead, onCancel }) => {
+const BoardScanner: React.FC<Props> = ({ file, tiles, onRead, onCancel, manual = false }) => {
   const [photo, setPhoto] = useState<{ url: string; pixels: RGBAImage } | null>(null);
   const [corners, setCorners] = useState<Corners | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // 'searching' while looking for the board by itself, 'manual' once the player has the dots.
+  const [mode, setMode] = useState<'searching' | 'manual'>(manual ? 'manual' : 'searching');
+  const [hint, setHint] = useState<string | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const dragging = useRef<number | null>(null);
 
@@ -61,14 +68,30 @@ const BoardScanner: React.FC<Props> = ({ file, tiles, onRead, onCancel }) => {
         ctx.drawImage(bmp, 0, 0, c.width, c.height);
         const data = ctx.getImageData(0, 0, c.width, c.height);
         if (cancelled) return;
-        setPhoto({ url: c.toDataURL('image/jpeg', 0.9), pixels: { width: c.width, height: c.height, data: data.data } });
-        setCorners(loadCorners(c.width, c.height));
+        const pixels: RGBAImage = { width: c.width, height: c.height, data: data.data };
+        setPhoto({ url: c.toDataURL('image/jpeg', 0.9), pixels });
+        if (manual) { setCorners(loadCorners(c.width, c.height)); return; }
+        // Let "Finding the board…" paint, then look for the board without any dots.
+        setTimeout(() => {
+          if (cancelled) return;
+          let found: ReturnType<typeof findBoard> = null;
+          try { found = findBoard(pixels, tiles); } catch { /* fall back to the dots */ }
+          if (cancelled) return;
+          if (found?.sure) {
+            const straight = rectify(pixels, found.corners, 20, found.warp);
+            const reading = readBoard(straight, tiles, rectify(pixels, found.corners, 48, found.warp));
+            if (reading) { onRead(reading, toDataUrl(straight)); return; }
+          }
+          setCorners(found?.corners ?? loadCorners(c.width, c.height));
+          setHint(found ? 'This is my best guess at the board. Fix the dots if they are off, then read it.' : 'I could not find the board by myself this time.');
+          setMode('manual');
+        }, 30);
       } catch {
         if (!cancelled) setError('Could not open that photo.');
       }
     })();
     return () => { cancelled = true; };
-  }, [file]);
+  }, [file]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const grid = useMemo(() => {
     if (!corners) return [];
@@ -131,11 +154,12 @@ const BoardScanner: React.FC<Props> = ({ file, tiles, onRead, onCancel }) => {
         <button onClick={onCancel} className="touch-target flex items-center justify-center rounded-xl bg-secondary" aria-label="Cancel scan">
           <X className="w-5 h-5 text-foreground" />
         </button>
-        <h2 className="text-lg font-bold text-foreground flex-1 text-center">Line up the board</h2>
+        <h2 className="text-lg font-bold text-foreground flex-1 text-center">{mode === 'searching' ? 'Finding the board' : 'Line up the board'}</h2>
         <div className="w-11" />
       </div>
       <p className="text-xs text-center text-muted-foreground px-4 pb-2">
-        Drag the four dots onto the outer corners of the 16×16 grid. The thin lines should sit on the squares.
+        {mode === 'searching' ? 'Looking for the board in your photo…'
+          : `${hint ? `${hint} ` : ''}Drag the four dots onto the outer corners of the 16×16 grid. The thin lines should sit on the squares.`}
       </p>
 
       <div className="flex-1 min-h-0 px-2">
@@ -159,6 +183,8 @@ const BoardScanner: React.FC<Props> = ({ file, tiles, onRead, onCancel }) => {
               </g>
             ))}
           </svg>
+        ) : photo ? (
+          <img src={photo.url} alt="Your board photo" className="w-full h-full object-contain opacity-70" />
         ) : (
           <p className="text-center text-muted-foreground mt-10">{error ?? 'Opening photo…'}</p>
         )}
@@ -166,9 +192,9 @@ const BoardScanner: React.FC<Props> = ({ file, tiles, onRead, onCancel }) => {
 
       <div className="px-3 py-3 max-w-[500px] mx-auto w-full space-y-1">
         {error && photo && <p className="text-xs text-center text-destructive">{error}</p>}
-        <button onClick={read} disabled={!photo || busy}
+        <button onClick={read} disabled={!photo || !corners || busy}
           className="flex items-center justify-center gap-2 w-full py-3 rounded-xl bg-primary text-primary-foreground font-semibold active:scale-95 transition-all disabled:opacity-40">
-          <ScanLine className="w-5 h-5" /> {busy ? 'Reading…' : 'Read board'}
+          <ScanLine className="w-5 h-5" /> {mode === 'searching' && !corners ? 'Finding the board…' : busy ? 'Reading…' : 'Read board'}
         </button>
       </div>
     </div>
