@@ -23,7 +23,7 @@ export function saveSettings(settings: GameSettings): void {
 export const DEFAULT_SETTINGS: GameSettings = {
   includeBlackRobot: true,
   includeDiagonalBarriers: false,
-  requireRicochet: true,
+  requireRicochet: false,
   haptics: true,
   showTimer: true,
 };
@@ -43,7 +43,9 @@ export function loadRules(): RulesProfile {
   return {
     includeBlackRobot: s.includeBlackRobot,
     includeDiagonalBarriers: s.includeDiagonalBarriers,
-    requireRicochet: s.requireRicochet,
+    // One-move solutions always count (Stephen's house rule), so an old saved
+    // "Require Ricochet" setting no longer forces two moves.
+    requireRicochet: false,
   };
 }
 

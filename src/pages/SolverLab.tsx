@@ -14,7 +14,7 @@ const SolverLab: React.FC = () => {
   const [board] = useState<Board>(() => createSampleBoard());
   const [rules] = useState(loadRules);
   const [robots, setRobots] = useState<Robot[]>(() => randomizeRobotPositions(board, rules.includeBlackRobot));
-  const [activeTarget, setActiveTarget] = useState<ActiveTarget | null>(() => pickRandomTarget(board));
+  const [activeTarget, setActiveTarget] = useState<ActiveTarget | null>(() => pickRandomTarget(board, robots));
   const [selectedRobot, setSelectedRobot] = useState<RobotColor | null>(null);
   const [solverResult, setSolverResult] = useState<SolverResult | null>(null);
   const solver = useSolver();
@@ -30,7 +30,7 @@ const SolverLab: React.FC = () => {
   const handleRandomize = useCallback(() => {
     const newRobots = randomizeRobotPositions(board, rules.includeBlackRobot);
     setRobots(newRobots);
-    setActiveTarget(pickRandomTarget(board));
+    setActiveTarget(pickRandomTarget(board, newRobots));
     setSolverResult(null);
   }, [board, rules]);
 

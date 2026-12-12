@@ -20,7 +20,6 @@ const SettingsPage: React.FC = () => {
     `absolute top-0.5 left-0.5 w-6 h-6 rounded-full bg-foreground transition-transform ${on ? 'translate-x-5' : ''}`;
 
   const items: Array<{ key: keyof GameSettings; label: string; desc: string }> = [
-    { key: 'requireRicochet', label: 'Require Ricochet', desc: 'Solution must include at least one direction change' },
     { key: 'includeBlackRobot', label: 'Black Robot', desc: 'Add the black robot as a 5th piece. It can block and help other robots, but can only win the wild (swirl) target' },
     { key: 'includeDiagonalBarriers', label: 'Diagonal Barriers', desc: 'Enable colored diagonal bounce barriers' },
     { key: 'haptics', label: 'Haptics', desc: 'Vibration feedback on moves (if supported)' },

@@ -18,7 +18,9 @@ const PlayMode: React.FC = () => {
   const [board, setBoard] = useState<Board>(() => preset?.board ?? createRandomBoard());
   const [robots, setRobots] = useState<Robot[]>(() => preset?.robots ?? randomizeRobotPositions(board, rules.includeBlackRobot));
   const [initialRobots, setInitialRobots] = useState<Robot[]>(() => robots.map(r => ({ ...r, position: { ...r.position } })));
-  const [activeTarget, setActiveTarget] = useState<ActiveTarget | null>(() => preset?.target ?? pickRandomTarget(board));
+  // A preset (scanned) target that a robot already sits on is a zero-move round: flip another chip.
+  const [activeTarget, setActiveTarget] = useState<ActiveTarget | null>(() =>
+    preset?.target && !isGoalReached(robots, preset.target) ? preset.target : pickRandomTarget(board, robots));
   const [foundTargets, setFoundTargets] = useState<string[]>([]);
   const [optimal, setOptimal] = useState<SolverResult | null>(null);
   const [checking, setChecking] = useState(false);
@@ -41,7 +43,7 @@ const PlayMode: React.FC = () => {
   // Check win condition
   useEffect(() => {
     if (!activeTarget || solved) return;
-    if (isGoalReached(robots, activeTarget) && moveHistory.length >= 2) {
+    if (isGoalReached(robots, activeTarget) && moveHistory.length >= 1) {
       setSolved(true);
       // Compare with the best computer path from this round's start
       if (!showSolution) {
@@ -64,13 +66,9 @@ const PlayMode: React.FC = () => {
     const found = [...foundTargets, targetKey(activeTarget)];
     const remaining = board.targets.filter(t => !found.includes(`${t.x},${t.y}`));
     if (remaining.length === 0) return;
-    const t = remaining[Math.floor(Math.random() * remaining.length)];
     setFoundTargets(found);
-    setActiveTarget({
-      position: { x: t.x, y: t.y },
-      color: t.type === 'vortex' ? 'any' : t.color,
-      symbol: t.symbol, type: t.type,
-    });
+    // Skips a target a robot is already sitting on, unless that is the only one left
+    setActiveTarget(pickRandomTarget(board, robots, found));
     setInitialRobots(robots.map(r => ({ ...r, position: { ...r.position } })));
     setMoveHistory([]);
     setSolved(false);
@@ -121,7 +119,7 @@ const PlayMode: React.FC = () => {
     const newRobots = randomizeRobotPositions(board, rules.includeBlackRobot);
     setRobots(newRobots);
     setInitialRobots(newRobots.map(r => ({ ...r, position: { ...r.position } })));
-    setActiveTarget(pickRandomTarget(board));
+    setActiveTarget(pickRandomTarget(board, newRobots));
     setMoveHistory([]);
     setSolved(false);
     setSolverResult(null);
@@ -137,7 +135,7 @@ const PlayMode: React.FC = () => {
     const newRobots = randomizeRobotPositions(b, rules.includeBlackRobot);
     setRobots(newRobots);
     setInitialRobots(newRobots.map(r => ({ ...r, position: { ...r.position } })));
-    setActiveTarget(pickRandomTarget(b));
+    setActiveTarget(pickRandomTarget(b, newRobots));
     setMoveHistory([]);
     setSolved(false);
     setSolverResult(null);
@@ -225,7 +223,7 @@ const PlayMode: React.FC = () => {
       {solved && (
         <div className="mx-3 mb-2 px-4 py-3 bg-success/20 border border-success/30 rounded-xl text-center">
           <Trophy className="w-5 h-5 text-success inline-block mr-1.5" />
-          <span className="text-success font-bold">Solved in {moveHistory.length} moves!</span>
+          <span className="text-success font-bold">Solved in {moveHistory.length} {moveHistory.length === 1 ? 'move' : 'moves'}!</span>
           {!showSolution && (
             <div className="text-sm mt-1 text-foreground">
               {checking ? 'Checking the best path…'
