@@ -1,6 +1,7 @@
 import { DEFAULT_TILES } from './defaultTiles';
 import { assembleBoard, pickRandomQuadrants } from './boardAssembly';
 import { loadTileLibrary } from './persistence';
+import { isGoalReached } from './movement';
 import {
   type Board, type Target, type Robot,
   WALL_N, WALL_E, WALL_S, WALL_W, robotColorsFor,
@@ -152,19 +153,33 @@ export function randomizeRobotPositions(board: Board, includeBlack = false): Rob
   return robots;
 }
 
-export function pickRandomTarget(board: Board): {
+type PickedTarget = {
   position: { x: number; y: number };
   color: 'red' | 'blue' | 'green' | 'yellow' | 'any';
   symbol: 'circle' | 'triangle' | 'square' | 'diamond' | 'vortex';
   type: 'colored' | 'vortex';
-} {
-  const t = board.targets[Math.floor(Math.random() * board.targets.length)];
+};
+
+function toActive(t: Board['targets'][number]): PickedTarget {
   return {
     position: { x: t.x, y: t.y },
     color: t.type === 'vortex' ? 'any' : t.color as 'red' | 'blue' | 'green' | 'yellow',
     symbol: t.symbol,
     type: t.type,
   };
+}
+
+/**
+ * Flip a random target chip. With robots given, skips any target its robot is
+ * already sitting on (a zero-move round), like flipping the next chip in the real game.
+ * `exclude` holds "x,y" keys of targets already used this game.
+ */
+export function pickRandomTarget(board: Board, robots?: Robot[], exclude: string[] = []): PickedTarget {
+  const unused = board.targets.filter(t => !exclude.includes(`${t.x},${t.y}`));
+  const pool = unused.length ? unused : board.targets;
+  const open = robots ? pool.filter(t => !isGoalReached(robots, toActive(t))) : pool;
+  const from = open.length ? open : pool;
+  return toActive(from[Math.floor(Math.random() * from.length)]);
 }
 
 /** Random board from the default sides plus the user's saved tiles. */
