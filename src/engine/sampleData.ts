@@ -124,7 +124,7 @@ export function createDefaultRobots(includeBlack = false): Robot[] {
 }
 
 /** Random robot squares. `includeBlack` adds the black robot as a fifth piece. */
-export function randomizeRobotPositions(board: Board, includeBlack = false): Robot[] {
+export function randomizeRobotPositions(board: Board, includeBlack = false, rng: () => number = Math.random): Robot[] {
   const occupied = new Set<string>();
   // Block center
   for (let cy = 7; cy <= 8; cy++) {
@@ -143,8 +143,8 @@ export function randomizeRobotPositions(board: Board, includeBlack = false): Rob
   for (const color of colors) {
     let x: number, y: number;
     do {
-      x = Math.floor(Math.random() * 16);
-      y = Math.floor(Math.random() * 16);
+      x = Math.floor(rng() * 16);
+      y = Math.floor(rng() * 16);
     } while (occupied.has(`${x},${y}`));
     occupied.add(`${x},${y}`);
     robots.push({ color, position: { x, y } });
@@ -174,12 +174,12 @@ function toActive(t: Board['targets'][number]): PickedTarget {
  * already sitting on (a zero-move round), like flipping the next chip in the real game.
  * `exclude` holds "x,y" keys of targets already used this game.
  */
-export function pickRandomTarget(board: Board, robots?: Robot[], exclude: string[] = []): PickedTarget {
+export function pickRandomTarget(board: Board, robots?: Robot[], exclude: string[] = [], rng: () => number = Math.random): PickedTarget {
   const unused = board.targets.filter(t => !exclude.includes(`${t.x},${t.y}`));
   const pool = unused.length ? unused : board.targets;
   const open = robots ? pool.filter(t => !isGoalReached(robots, toActive(t))) : pool;
   const from = open.length ? open : pool;
-  return toActive(from[Math.floor(Math.random() * from.length)]);
+  return toActive(from[Math.floor(rng() * from.length)]);
 }
 
 /** Random board from the default sides plus the user's saved tiles. */

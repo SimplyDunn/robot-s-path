@@ -8,6 +8,7 @@ import { createRandomBoard, randomizeRobotPositions, pickRandomTarget } from '@/
 import { applyMove, isGoalReached } from '@/engine/movement';
 import { solveAsync, describeResult } from '@/engine/solver';
 import { useSolver, progressText } from '@/hooks/useSolver';
+import { useMoveKeys } from '@/hooks/useMoveKeys';
 import { loadRules } from '@/engine/persistence';
 import type { Board, Robot, ActiveTarget, RobotColor, Direction, Move, SolverResult } from '@/engine/types';
 
@@ -175,25 +176,7 @@ const PlayMode: React.FC = () => {
     setSolutionStep(prev => prev + 1);
   }, [solverResult, showSolution, solutionStep, robots, board]);
 
-  // Keyboard support
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      const dirMap: Record<string, Direction> = {
-        ArrowUp: 0, ArrowRight: 1, ArrowDown: 2, ArrowLeft: 3,
-        w: 0, d: 1, s: 2, a: 3,
-      };
-      if (e.key in dirMap) {
-        e.preventDefault();
-        handleMove(dirMap[e.key]);
-      }
-      if (e.key === 'z' && (e.ctrlKey || e.metaKey)) {
-        e.preventDefault();
-        handleUndo();
-      }
-    };
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
-  }, [handleMove, handleUndo]);
+  useMoveKeys(handleMove, handleUndo);
 
   const btnClass = "touch-target flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-secondary text-secondary-foreground hover:bg-secondary/80 active:scale-95 transition-all text-sm font-medium";
 

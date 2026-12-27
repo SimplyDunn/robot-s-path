@@ -5,6 +5,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import Index from "./pages/Index";
 import PlayMode from "./pages/PlayMode";
+import DailyChallenge from "./pages/DailyChallenge";
 import SolverLab from "./pages/SolverLab";
 import TileEditor from "./pages/TileEditor";
 import TileLibrary from "./pages/TileLibrary";
@@ -23,6 +24,7 @@ const App = () => (
         <Routes>
           <Route path="/" element={<Index />} />
           <Route path="/play" element={<PlayMode />} />
+          <Route path="/daily" element={<DailyChallenge />} />
           <Route path="/solver" element={<SolverLab />} />
           <Route path="/tile-editor" element={<TileEditor />} />
           <Route path="/library" element={<TileLibrary />} />

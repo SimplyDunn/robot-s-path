@@ -5,6 +5,7 @@ const KEYS = {
   SETTINGS: 'rr_settings',
   LAST_GAME: 'rr_last_game',
   SAVED_BOARDS: 'rr_saved_boards',
+  DAILY: 'rr_daily',
 } as const;
 
 export function saveTileLibrary(tiles: TileSide[]): void {
@@ -56,6 +57,32 @@ export function saveLastGame(state: unknown): void {
 export function loadLastGame(): unknown | null {
   const data = localStorage.getItem(KEYS.LAST_GAME);
   return data ? JSON.parse(data) : null;
+}
+
+export interface DailyResult {
+  /** The player's fewest moves so far, or null if not solved. */
+  best: number | null;
+  /** True once the best path has been shown; later solves don't count. */
+  revealed: boolean;
+}
+
+function loadDailyResults(): Record<string, DailyResult> {
+  try {
+    return JSON.parse(localStorage.getItem(KEYS.DAILY) ?? '{}') ?? {};
+  } catch {
+    return {};
+  }
+}
+
+/** The player's result for one day (YYYY-MM-DD), kept on this device only. */
+export function loadDailyResult(day: string): DailyResult {
+  return { best: null, revealed: false, ...loadDailyResults()[day] };
+}
+
+export function saveDailyResult(day: string, result: DailyResult): void {
+  try {
+    localStorage.setItem(KEYS.DAILY, JSON.stringify({ ...loadDailyResults(), [day]: result }));
+  } catch { /* storage full or blocked: the game still works, it just won't be remembered */ }
 }
 
 export function exportToJson(data: unknown): string {
