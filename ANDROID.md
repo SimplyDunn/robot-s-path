@@ -88,8 +88,7 @@ Before you can publish, Google also asks you to verify your identity and to conf
    - **Government apps, financial features, health**: No.
 3. **Store listing** (under Grow, Store presence):
    - Short description (up to 80 characters), full description.
-   - App icon 512 x 512: use `public/icon-512.png` from the repository.
-   - Feature graphic 1024 x 500, and at least 2 phone screenshots. Take screenshots on your phone with the test app from Part 1.
+   - Draft text, the app icon, a feature graphic and four phone screenshots are ready in the repository's `store/google-play` folder. Start with `listing.md`.
 
 ### Note on the name
 
