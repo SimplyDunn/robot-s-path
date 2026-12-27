@@ -1,11 +1,13 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
+import { CalendarDays } from 'lucide-react';
 import {
   Gamepad2, Puzzle, Wrench, BookOpen, Settings, Zap, Camera,
 } from 'lucide-react';
 
 const menuItems = [
   { icon: Camera, label: 'Scan or Set Up a Real Board', path: '/board-builder', accent: 'primary' },
+  { icon: CalendarDays, label: 'Daily Challenge', path: '/daily', accent: 'secondary' },
   { icon: Zap, label: 'Quick Random Puzzle', path: '/play', accent: 'secondary' },
   { icon: Wrench, label: 'Custom Board Editor', path: '/tile-editor', accent: 'secondary' },
   { icon: Puzzle, label: 'Solver Lab', path: '/solver', accent: 'secondary' },

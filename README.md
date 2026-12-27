@@ -7,6 +7,7 @@ Play Ricochet Robots on your phone, build boards from the real game pieces, scan
 | Area | Where | What it does |
 | --- | --- | --- |
 | Play | `/play` (`src/pages/PlayMode.tsx`) | Random board from available sides. Move robots by arrows, keyboard, tapping in line with the selected robot, or dragging a robot. After a solve, compares your moves with the computer's best path. "Next target" keeps robots where they landed and picks an unfound symbol (17 per board). |
+| Daily Challenge | `/daily` (`src/pages/DailyChallenge.tsx`) | One puzzle per calendar day, the same for everyone, worked out on the device from the date (`src/engine/daily.ts`). Best possible is always 4 to 8 moves. Your fewest moves are kept on the device and compared with the best possible. |
 | Board Builder | `/board-builder` (`src/pages/BoardBuilder.tsx`) | Pick a side per quadrant, place robots, tap the target, get the best solution or play it. "Take photo" / "Upload photo" reads the board on the phone itself (no server, no AI cost) and asks you to check anything it isn't sure of. |
 | Solver Lab | `/solver` | Random positions + solver debug stats. |
 | Tile Editor / Library | `/tile-editor`, `/library` | Editor draws an 8×8 side; **saving and the library list are not wired yet** (see roadmap). |
