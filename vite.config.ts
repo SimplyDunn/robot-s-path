@@ -9,7 +9,8 @@ import { VitePWA } from "vite-plugin-pwa";
 export default defineConfig(({ mode }) => ({
   base: process.env.VITE_BASE ?? "/",
   server: {
-    host: "::",
+    // Only this computer can open the development server. To try it on a phone on the same wifi, run "bun run dev --host".
+    host: "localhost",
     port: 8080,
     hmr: {
       overlay: false,
@@ -26,9 +27,9 @@ export default defineConfig(({ mode }) => ({
     mode !== "android" && VitePWA({
       registerType: "autoUpdate",
       manifest: {
-        name: "Ricochet Robots",
-        short_name: "Ricochet",
-        description: "Ricochet Robots puzzle game with exact solver",
+        name: "Robot's Path",
+        short_name: "Robot's Path",
+        description: "Solver for sliding-robot board puzzles",
         theme_color: "#0d1220",
         background_color: "#0d1220",
         display: "standalone",

@@ -2,6 +2,7 @@
 # - Every run makes "robots-path-test.apk": install it straight on an Android phone to try the app.
 # - When the signing secrets are set (see ANDROID.md), it also makes "robots-path-release.aab",
 #   the file you upload to Google Play.
+# Tools from outside GitHub are pinned to an exact version, because this job handles the signing key.
 # Find both under the repository's Actions tab > "Android app" > a finished run > Artifacts.
 name: Android app
 
@@ -19,15 +20,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
       - run: bun install --frozen-lockfile
       - run: bun run test
+      # The web site is only published from main, so check here that it still builds.
+      - run: bun run build
       - run: bun run build:android
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "21"
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
 
       - name: Build test APK
         working-directory: android

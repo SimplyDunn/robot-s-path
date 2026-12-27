@@ -1,6 +1,8 @@
-# Robot's Path — Ricochet Robots companion (mobile-first PWA)
+# Robot's Path (mobile-first PWA)
 
-Play Ricochet Robots on your phone, build boards from the real game pieces, scan a photo of a physical board, and get the provably shortest solution.
+An unofficial, free companion for the board game Ricochet Robots. It is not affiliated with, endorsed by or sponsored by the game's designer or publishers, and the name is used only to say which game it works with.
+
+Play on your phone, build boards from the real game pieces, scan a photo of a physical board, and get the provably shortest solution.
 
 ## Features
 
@@ -9,7 +11,7 @@ Play Ricochet Robots on your phone, build boards from the real game pieces, scan
 | Play | `/play` (`src/pages/PlayMode.tsx`) | Random board from available sides. Move robots by arrows, keyboard, tapping in line with the selected robot, or dragging a robot. After a solve, compares your moves with the computer's best path. "Next target" keeps robots where they landed and picks an unfound symbol (17 per board). |
 | Board Builder | `/board-builder` (`src/pages/BoardBuilder.tsx`) | Pick a side per quadrant, place robots, tap the target, get the best solution or play it. "Take photo" / "Upload photo" reads the board on the phone itself (no server, no AI cost) and asks you to check anything it isn't sure of. |
 | Solver Lab | `/solver` | Random positions + solver debug stats. |
-| Tile Editor / Library | `/tile-editor`, `/library` | Editor draws an 8×8 side; **saving and the library list are not wired yet** (see roadmap). |
+| Tile Editor / Library | `/tile-editor`, `/library` | Editor draws an 8×8 side; **saving and the library list are not wired yet** (see roadmap), so they are not on the home menu. |
 | Settings | `/settings` | Rule toggles, stored in localStorage. |
 
 ## Architecture
