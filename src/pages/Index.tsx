@@ -56,10 +56,7 @@ const Index: React.FC = () => {
 
       {/* Footer */}
       <div className="mt-10 max-w-sm text-center text-xs text-muted-foreground space-y-2">
-        <p>
-          An unofficial, free helper for a sliding-robot board game you already own. Not affiliated with,
-          endorsed by or sponsored by the makers or publishers of any board game.
-        </p>
+        <p>Free. No ads, no account. Works offline.</p>
         <a href={`${import.meta.env.BASE_URL}privacy.html`} className="inline-block py-2 underline">Privacy policy</a>
       </div>
     </div>

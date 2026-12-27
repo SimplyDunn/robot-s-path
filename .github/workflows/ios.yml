@@ -1,0 +1,48 @@
+# Checks that the iPhone app builds, and takes a screenshot of it running in Apple's iPhone simulator.
+# It is not signed, so it cannot go on a real iPhone or the App Store yet: that needs an Apple developer account.
+# Find the screenshot under the repository's Actions tab > "iPhone app" > a finished run > Artifacts.
+name: iPhone app
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - run: bun install --frozen-lockfile
+      - run: bun run build:ios
+      - name: Build for the simulator
+        run: |
+          xcodebuild -version
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO -quiet build
+      - name: Build for a real iPhone (unsigned)
+        run: |
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO -quiet build
+      - name: Open the app in the simulator
+        run: |
+          PHONE=$(xcrun simctl list devices available | grep -m1 -oE 'iPhone [^(]*\([0-9A-F-]{36}\)' | grep -oE '[0-9A-F-]{36}')
+          xcrun simctl bootstatus "$PHONE" -b
+          xcrun simctl install "$PHONE" build/Build/Products/Debug-iphonesimulator/App.app
+          xcrun simctl launch "$PHONE" io.github.simplydunn.robotspath
+          sleep 15
+          xcrun simctl io "$PHONE" screenshot iphone.png
+          # Fails if the app has crashed.
+          xcrun simctl spawn "$PHONE" launchctl list | grep io.github.simplydunn.robotspath
+      - uses: actions/upload-artifact@v4
+        with:
+          name: robots-path-iphone-screenshot
+          path: iphone.png

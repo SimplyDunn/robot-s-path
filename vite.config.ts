@@ -4,7 +4,7 @@ import path from "path";
 import { VitePWA } from "vite-plugin-pwa";
 
 // VITE_BASE is the path the site is served from, e.g. "/robot-s-path/" on GitHub Pages. Defaults to the domain root.
-// "--mode android" builds the copy packed inside the Android app: the files ship with the app, so the
+// "--mode android" builds the copy packed inside the Android and iPhone apps: the files ship with the app, so the
 // offline service worker (VitePWA) is left out, otherwise it could keep showing an old version after an update.
 export default defineConfig(({ mode }) => ({
   base: process.env.VITE_BASE ?? "/",

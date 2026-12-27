@@ -34,7 +34,7 @@ describe('deep search', () => {
     expect(r.optimal).toBe(true);
     expect(r.solution).toHaveLength(24);
     expectValid(board, robots, target, r);
-    expect(seen.at(-1)).toBe(23);
+    expect(seen.slice(-1)[0]).toBe(23);
   }, 180_000);
 
   it('says how far it got when it runs out of time', () => {

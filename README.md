@@ -1,7 +1,5 @@
 # Robot's Path (mobile-first PWA)
 
-An unofficial, free companion for the board game Ricochet Robots. It is not affiliated with, endorsed by or sponsored by the game's designer or publishers, and the name is used only to say which game it works with.
-
 Play on your phone, build boards from the real game pieces, scan a photo of a physical board, and get the provably shortest solution.
 
 ## Features
