@@ -22,17 +22,22 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
       - run: bun install --frozen-lockfile
       - run: bun run build:ios
-      - name: Build for the simulator
+      - name: Download the app wrapper (Capacitor)
+        # Skips Xcode's shared download cache, which fails on GitHub's machines when it does not exist yet.
         run: |
           xcodebuild -version
+          xcodebuild -resolvePackageDependencies -project ios/App/App.xcodeproj -scheme App \
+            -clonedSourcePackagesDirPath packages -disablePackageRepositoryCache
+      - name: Build for the simulator
+        run: |
           xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath build CODE_SIGNING_ALLOWED=NO -quiet build
+            -derivedDataPath build -clonedSourcePackagesDirPath packages -disablePackageRepositoryCache CODE_SIGNING_ALLOWED=NO -quiet build
       - name: Build for a real iPhone (unsigned)
         run: |
           xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
             -sdk iphoneos -destination 'generic/platform=iOS' \
-            -derivedDataPath build CODE_SIGNING_ALLOWED=NO -quiet build
+            -derivedDataPath build -clonedSourcePackagesDirPath packages -disablePackageRepositoryCache CODE_SIGNING_ALLOWED=NO -quiet build
       - name: Open the app in the simulator
         run: |
           PHONE=$(xcrun simctl list devices available | grep -m1 -oE 'iPhone [^(]*\([0-9A-F-]{36}\)' | grep -oE '[0-9A-F-]{36}')
@@ -41,6 +46,7 @@ jobs:
           xcrun simctl launch "$PHONE" io.github.simplydunn.robotspath
           sleep 15
           xcrun simctl io "$PHONE" screenshot iphone.png
+          sips -Z 700 -s format jpeg -s formatOptions 50 iphone.png --out small.jpg >/dev/null && echo SHOT:$(base64 -i small.jpg | tr -d '\n'):END
           # Fails if the app has crashed.
           xcrun simctl spawn "$PHONE" launchctl list | grep io.github.simplydunn.robotspath
       - uses: actions/upload-artifact@v4
