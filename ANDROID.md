@@ -49,6 +49,8 @@ Back it up now: copy the `.jks` file and the password somewhere safe, such as a 
 
 ### 2c. Give the key to GitHub, privately
 
+**First, disconnect Lovable from this repository** (GitHub, **Settings**, **Applications**, **Installed GitHub Apps**, Lovable, **Configure**, remove this repository). Anything that can push to `main` can change the build that uses your signing key.
+
 GitHub "secrets" are stored encrypted. Nobody can read them back, including you, and they never appear in the public repository.
 
 1. In PowerShell, turn the key into text and copy it to your clipboard:
@@ -70,6 +72,8 @@ Every later merge to `main` makes a fresh `.aab` automatically, with a higher ve
 
 ## Part 3: set up the app in Google Play Console
 
+Before you can publish, Google also asks you to verify your identity and to confirm you have a real Android phone using the Play Console mobile app.
+
 1. Go to [play.google.com/console](https://play.google.com/console) and click **Create app**.
    - App name: see the note on the name below.
    - Default language, **App** (not game, or **Game** if you prefer; puzzle games are fine either way), **Free**.
@@ -80,16 +84,15 @@ Every later merge to `main` makes a fresh `.aab` automatically, with a higher ve
    - **Ads**: No ads.
    - **Content rating**: fill in the questionnaire; the category is likely "Puzzle" or "Game", answer No to violence and the rest. It will come out as suitable for everyone.
    - **Target audience**: choose 13 and over (simplest; choosing under 13 adds extra family rules).
-   - **Data safety**: The app does **not** collect or share any user data. Photos are read on the device and never leave it.
+   - **Data safety**: The app does **not** collect or share any user data. Photos are read on the device and never leave it. You still have to fill in the form and give the privacy policy link.
    - **Government apps, financial features, health**: No.
 3. **Store listing** (under Grow, Store presence):
    - Short description (up to 80 characters), full description.
-   - App icon 512 x 512: use `public/icon-512.png` from the repository.
-   - Feature graphic 1024 x 500, and at least 2 phone screenshots. Take screenshots on your phone with the test app from Part 1.
+   - Draft text, the app icon, a feature graphic and four phone screenshots are ready in the repository's `store/google-play` folder. Start with `listing.md`.
 
 ### Note on the name
 
-"Ricochet Robots" is the name of a published board game, and Google Play often rejects apps that use another product's name. The Android app is called **Robot's Path** for that reason. In your description you can say something like "a solver for robot-moving board puzzles". Avoid using the board game's name or box art in the listing.
+"Ricochet Robots" is the name of a published board game, and Google Play often rejects apps that use another product's name. The Android app is called **Robot's Path** for that reason. In your description you can say something like "a solver for robot-moving board puzzles". Do not use the board game's name, box art or photos of the real board in the listing, icon or screenshots. Take screenshots of the app's own drawn board.
 
 ## Part 4: testing, then release
 

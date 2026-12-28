@@ -1,15 +1,14 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Gamepad2, Puzzle, Wrench, BookOpen, Settings, Zap, Camera,
+  Gamepad2, Puzzle, Settings, Zap, Camera,
 } from 'lucide-react';
 
+// The Tile Editor (/tile-editor) and Tile Library (/library) are left out until saving works (see roadmap.md).
 const menuItems = [
   { icon: Camera, label: 'Scan or Set Up a Real Board', path: '/board-builder', accent: 'primary' },
   { icon: Zap, label: 'Quick Random Puzzle', path: '/play', accent: 'secondary' },
-  { icon: Wrench, label: 'Custom Board Editor', path: '/tile-editor', accent: 'secondary' },
   { icon: Puzzle, label: 'Solver Lab', path: '/solver', accent: 'secondary' },
-  { icon: BookOpen, label: 'Tile Library', path: '/library', accent: 'secondary' },
   { icon: Settings, label: 'Settings', path: '/settings', accent: 'muted' },
 ];
 
@@ -26,10 +25,10 @@ const Index: React.FC = () => {
           </div>
         </div>
         <h1 className="text-3xl font-extrabold tracking-tight text-foreground">
-          Ricochet Robots
+          Robot's Path
         </h1>
         <p className="text-sm text-muted-foreground mt-2">
-          Slide · Ricochet · Solve
+          Slide · Bounce · Solve
         </p>
       </div>
 
@@ -56,9 +55,10 @@ const Index: React.FC = () => {
       </div>
 
       {/* Footer */}
-      <p className="mt-10 text-xs text-muted-foreground/50">
-        Offline PWA · Exact Solver · Open Board Format
-      </p>
+      <div className="mt-10 max-w-sm text-center text-xs text-muted-foreground space-y-2">
+        <p>Free. No ads, no account. Works offline.</p>
+        <a href={`${import.meta.env.BASE_URL}privacy.html`} className="inline-block py-2 underline">Privacy policy</a>
+      </div>
     </div>
   );
 };

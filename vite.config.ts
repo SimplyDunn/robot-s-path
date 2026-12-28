@@ -4,12 +4,13 @@ import path from "path";
 import { VitePWA } from "vite-plugin-pwa";
 
 // VITE_BASE is the path the site is served from, e.g. "/robot-s-path/" on GitHub Pages. Defaults to the domain root.
-// "--mode android" builds the copy packed inside the Android app: the files ship with the app, so the
+// "--mode android" builds the copy packed inside the Android and iPhone apps: the files ship with the app, so the
 // offline service worker (VitePWA) is left out, otherwise it could keep showing an old version after an update.
 export default defineConfig(({ mode }) => ({
   base: process.env.VITE_BASE ?? "/",
   server: {
-    host: "::",
+    // Only this computer can open the development server. To try it on a phone on the same wifi, run "bun run dev --host".
+    host: "localhost",
     port: 8080,
     hmr: {
       overlay: false,
@@ -26,9 +27,9 @@ export default defineConfig(({ mode }) => ({
     mode !== "android" && VitePWA({
       registerType: "autoUpdate",
       manifest: {
-        name: "Ricochet Robots",
-        short_name: "Ricochet",
-        description: "Ricochet Robots puzzle game with exact solver",
+        name: "Robot's Path",
+        short_name: "Robot's Path",
+        description: "Solver for sliding-robot board puzzles",
         theme_color: "#0d1220",
         background_color: "#0d1220",
         display: "standalone",
