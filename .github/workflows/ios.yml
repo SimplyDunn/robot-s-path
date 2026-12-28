@@ -46,7 +46,6 @@ jobs:
           xcrun simctl launch "$PHONE" io.github.simplydunn.robotspath
           sleep 15
           xcrun simctl io "$PHONE" screenshot iphone.png
-          sips -Z 700 -s format jpeg -s formatOptions 50 iphone.png --out small.jpg >/dev/null && echo SHOT:$(base64 -i small.jpg | tr -d '\n'):END
           # Fails if the app has crashed.
           xcrun simctl spawn "$PHONE" launchctl list | grep io.github.simplydunn.robotspath
       - uses: actions/upload-artifact@v4
